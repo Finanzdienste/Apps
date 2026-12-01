@@ -22,7 +22,7 @@
  * Fassung steht als FASSUNG in js/app.js (tests/test-apps.mjs vergleicht beide).
  */
 
-const VERSION = 'a7';
+const VERSION = 'a8';
 const CACHE = `meineapps-${VERSION}`;
 const BILDER = 'meineapps-bilder';
 

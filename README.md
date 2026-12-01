@@ -40,6 +40,42 @@ App. Die Workout-App ist auf Tobis Handy installiert, also hätte Chrome nur
 
 Die App bleibt in der App-Übersicht (vom Startbildschirm nach oben wischen).
 
+## Uwes Blutdruck (a8)
+
+> Tobi, 1.12.2026: *„Ja, Blutdruck auch in Meine Apps“*
+
+**Vorher:** Mahlzeit v20 bekam den Blutdruck (oben, unten, Puls), aber er
+blieb auf Uwes Handy: Die Tabelle `mahlzeit_werte` nahm nur Gewicht,
+Blutzucker, HbA1c, Schlaf und Schritte an, und diese Übersicht kannte nur
+die fünf.
+
+**Jetzt:** Unter „Werte von Uwe“ steht auch der Blutdruck.
+- **Oben:** die letzte Messung, etwa „Blutdruck am 1.12.: 131/82 um 07:20 ·
+  Puls 68 · 2 Messungen“.
+- **Je Tag:** jede Messung mit Uhrzeit, nach dem Blutzucker.
+- **Bewertet wird nichts** – wie bei den anderen Werten: keine Farbe, kein
+  „zu hoch“.
+- Ein Blutdruck ohne unteren Wert erscheint nicht.
+
+**Der Weg:** Mahlzeit v21 schickt die Art `druck` mit (`wert` oben, `dia`
+unten, `puls`); in der App steht jetzt bei Uwe, dass der Blutdruck an Tobi
+geht. Die Datenbank hat dafür zwei Spalten und die neue Art bekommen
+(`mahlzeit/supabase/werte.sql` im Repo Workout, eingespielt am 1.12.), und
+`mahlzeit_lesen` gibt `dia` und `puls` mit aus
+([`tools/apps-uebersicht.sql`](tools/apps-uebersicht.sql)). Gelesen wird in
+`js/werte.js` (`wertText()`).
+
+**Medikamente und Ärzte** (auch neu in Mahlzeit v20) kommen hier nicht an:
+Sie bleiben auf Uwes Handy.
+
+Geprüft in `tests/test-apps.mjs`:
+- Blutdruck im Überblick und je Tag, mit und ohne Puls
+- ohne unteren Wert nichts, kein „undefined“
+- `mahlzeit_lesen` gibt `dia` und `puls` aus
+- nichts wird bewertet
+
+Gegen a7 rot.
+
 ## Boxenstopp: Amy und Marielle (a7)
 
 > Tobi, 26.11.2026: *„Boxenstopp soll natürlich auch marielle und Amy melden“*
@@ -231,8 +267,8 @@ Uwe ist einverstanden: *„Uwe meinte ich kann all seine gesundheitsdaten haben�
 
 **Jetzt:** Die Karte Mahlzeit hat „▸ Werte von Uwe“, zugeklappt wie das
 Tagebuch bei Body Check.
-- **Oben** steht der letzte Wert je Art: „Gewicht am 26.11.: 126,2 kg (seit
-  21.11.: +0,8 kg)“, Blutzucker mit Uhrzeit und „nüchtern/vor/nach dem
+- **Oben** steht der letzte Wert je Art: „Gewicht am 26.11.: 98,4 kg (seit
+  21.11.: −0,6 kg)“, Blutzucker mit Uhrzeit und „nüchtern/vor/nach dem
   Essen“, HbA1c, Schlaf, Schritte.
 - **Darunter die Tage**, neuester zuerst, je Tag die Werte und die Zahlen des
   Lebenszeichens („9 Einträge · 1 × Sport · 3 × Hafer“).

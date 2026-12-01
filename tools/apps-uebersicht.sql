@@ -206,7 +206,9 @@ grant execute on function apps_uebersicht(text) to anon;
 -- Schlaf, Schritte; mahlzeit_werte) und was die Uhr direkt geschickt hat
 -- (mahlzeit_uhr). Seit Mahlzeit v14 (Meine Apps a5) auch, was er isst
 -- (mahlzeit_essen, mahlzeit/supabase/essen.sql) – erst nach seinem „Ja“ in der
--- App. Dasselbe Passwort wie die anderen Übersichten.
+-- App. Seit Mahlzeit v21 (Meine Apps a8) auch den Blutdruck: Art „druck“, wert
+-- oben, dia unten, puls nach Wunsch (mahlzeit/supabase/werte.sql im Repo
+-- Workout). Dasselbe Passwort wie die anderen Übersichten.
 create or replace function mahlzeit_lesen(pass text)
 returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -219,7 +221,7 @@ begin
              'wer', apps_wer('mahlzeit', g.geraet),
              'werte', coalesce((
                select jsonb_agg(jsonb_build_object('tag', w.tag, 'art', w.art, 'wert', w.wert, 'uhr', w.uhr,
-                                                   'wann', w.wann, 'quelle', w.quelle) order by w.tag, w.uhr nulls first)
+                                                   'wann', w.wann, 'quelle', w.quelle, 'dia', w.dia, 'puls', w.puls) order by w.tag, w.uhr nulls first)
                from mahlzeit_werte w where w.geraet = g.geraet and w.tag >= ab), '[]'::jsonb),
              'uhr', coalesce((
                select jsonb_agg(jsonb_build_object('tag', u.tag, 'art', u.art, 'wert', u.wert) order by u.tag)

@@ -150,6 +150,9 @@ function uweWerte(heute) {
       { tag: v(4), art: 'zucker', wert: 140, uhr: '18:30', wann: 'nach', quelle: null },
       { tag: v(4), art: 'zucker', wert: 95, uhr: '07:40', wann: 'nuechtern', quelle: null },
       { tag: v(9), art: 'hba1c', wert: 7.1, uhr: null, wann: null, quelle: null },
+      { tag: v(4), art: 'druck', wert: 138, dia: 86, puls: null, uhr: '07:45', wann: null, quelle: null },
+      { tag: v(0), art: 'druck', wert: 131, dia: 82, puls: 68, uhr: '07:20', wann: null, quelle: null },
+      { tag: v(0), art: 'druck', wert: 199, dia: null, puls: null, uhr: '09:00', wann: null, quelle: null },
       { tag: v(0), art: 'schlaf', wert: 430, uhr: null, wann: null, quelle: null },
       { tag: v(20), art: 'gewicht', wert: 126, uhr: null, wann: null, quelle: null },
     ], uhr: [
@@ -259,16 +262,21 @@ const mitMz = M.auswerten(zahlen(H), H, { mahlzeit: uweWerte(H) });
 const mz = mitMz.find((a) => a.id === 'mahlzeit');
 check(mz.werteBuecher.length === 1 && mz.werteBuecher[0].wer === 'Uwe', 'Mahlzeit: ein Verlauf für Uwe; ein Gerät nur mit Uhr-Zeilen (Test) nicht');
 const wb = mz.werteBuecher[0];
-check(wb.ueberblick.join(' | ') === `Gewicht am ${M.datumKurz(H)}: 124,6 kg (seit ${M.datumKurz(vor(20))}: −1,4 kg) | Blutzucker am ${M.datumKurz(vor(4))}: 140 mg/dl um 18:30, nach dem Essen · 2 Messungen | HbA1c am ${M.datumKurz(vor(9))}: 7,1 % | Schlaf am ${M.datumKurz(H)}: 7 Std. 10 Min. | Schritte am ${M.datumKurz(vor(1))}: 4.210 ⌚ | Essen am ${M.datumKurz(H)}: 1.250 kcal, 2 Einträge`,
+check(wb.ueberblick.join(' | ') === `Gewicht am ${M.datumKurz(H)}: 124,6 kg (seit ${M.datumKurz(vor(20))}: −1,4 kg) | Blutzucker am ${M.datumKurz(vor(4))}: 140 mg/dl um 18:30, nach dem Essen · 2 Messungen | Blutdruck am ${M.datumKurz(H)}: 131/82 um 07:20 · Puls 68 · 2 Messungen | HbA1c am ${M.datumKurz(vor(9))}: 7,1 % | Schlaf am ${M.datumKurz(H)}: 7 Std. 10 Min. | Schritte am ${M.datumKurz(vor(1))}: 4.210 ⌚ | Essen am ${M.datumKurz(H)}: 1.250 kcal, 2 Einträge`,
   `Überblick: letzter Wert je Art, beim Gewicht der Unterschied (${wb.ueberblick.join(' | ')})`);
 check(wb.tage.map((t) => t.tag).join() === [H, vor(1), vor(2), vor(4), vor(5), vor(9), vor(20)].join(), 'die Tage, neuester zuerst (auch ein Tag nur mit Essen)');
 const t0 = wb.tage[0];
-check(t0.werte.join(' | ') === 'Gewicht 124,6 kg | Schlaf 7 Std. 10 Min.' && t0.zahlen === '1 × Sport', `heute: Werte und Zahlen des Lebenszeichens, ohne die Zahl der Einträge, wenn das Essen dasteht (${t0.werte.join(' | ')} / ${t0.zahlen})`);
+check(t0.werte.join(' | ') === 'Gewicht 124,6 kg | Blutdruck 131/82 um 07:20 · Puls 68 | Schlaf 7 Std. 10 Min.' && t0.zahlen === '1 × Sport', `heute: Werte und Zahlen des Lebenszeichens, ohne die Zahl der Einträge, wenn das Essen dasteht (${t0.werte.join(' | ')} / ${t0.zahlen})`);
 check(t0.essen.map((e) => `${e.zeit}: ${e.text}`).join(' | ') === 'morgens: Haferbrei (75 g × 2) · 550 kcal 🌾 | mittags: Döner (1 Stück) · 700 kcal' && t0.kcal === 1250,
   `heute: das Essen nach Tageszeit, mit Portion, Menge, Kalorien, Hafer (${t0.essen.map((e) => e.text).join(' | ')})`);
 check(wb.essenGeteilt && !M.auswerten(zahlen(H), H, { mahlzeit: uweWerte(H).map((e) => ({ ...e, essen: [] })) }).find((a) => a.id === 'mahlzeit').werteBuecher[0].essenGeteilt, 'weiß, ob das Essen geteilt ist');
 const t4 = wb.tage.find((t) => t.tag === vor(4));
-check(t4.werte.join(' | ') === 'Blutzucker 95 mg/dl um 07:40, nüchtern | Blutzucker 140 mg/dl um 18:30, nach dem Essen', 'zwei Blutzucker an einem Tag, nach Uhrzeit');
+check(t4.werte.join(' | ') === 'Blutzucker 95 mg/dl um 07:40, nüchtern | Blutzucker 140 mg/dl um 18:30, nach dem Essen | Blutdruck 138/86 um 07:45', `zwei Blutzucker an einem Tag, nach Uhrzeit, dahinter der Blutdruck ohne Puls (${t4.werte.join(' | ')})`);
+// Meine Apps a8 – Tobi, 1.12.2026: „Ja, Blutdruck auch in Meine Apps“.
+check(W.wertText({ art: 'druck', wert: 135, dia: 85, puls: 72, uhr: '07:20' }) === '135/85 um 07:20 · Puls 72' && W.wertText({ art: 'druck', wert: '128', dia: '82', puls: null }) === '128/82' && W.wertText({ art: 'druck', wert: 135 }) === '', 'Blutdruck als Text: „135/85 um 07:20 · Puls 72“, ohne Puls „128/82“; ohne unteren Wert nichts');
+check(![...wb.ueberblick, ...wb.tage.flatMap((t) => t.werte)].join().match(/199|undefined|null/), 'ein Blutdruck ohne unteren Wert erscheint nicht – kein „undefined“, kein „null“');
+const sqlText = readFileSync(path.join(ORDNER, 'tools', 'apps-uebersicht.sql'), 'utf8');
+check(/'dia', w\.dia, 'puls', w\.puls/.test(sqlText), 'mahlzeit_lesen gibt den unteren Wert und den Puls mit aus');
 const t1 = wb.tage.find((t) => t.tag === vor(1));
 check(t1.werte.join(' | ') === 'Schritte 4.210 ⌚' && t1.zahlen === '3 Einträge · 3 × Hafer', `die Uhr nur, wo die App für den Tag nichts hat (${t1.werte.join(' | ')})`);
 check(W.werteTage(null).length === 0 && W.werteUeberblick({ werte: [{ art: 'gewicht', tag: 'x', wert: 'y' }] }).length === 0, 'kaputte Werte brechen nichts');
@@ -355,7 +363,8 @@ check(mzText.includes(`Gewicht am ${M.datumKurz(heute)}: 124,6 kg`) && mzText.in
 check(mzText.includes('Haferbrei (75 g × 2) · 550 kcal 🌾') && mzText.includes('Döner (1 Stück) · 700 kcal') && !mzText.includes('noch nicht geteilt'), 'aufgeklappt: Uwes Essen je Tag');
 check(await page.evaluate(() => !window.__boese3) && mzText.includes('<img src=x'), 'Namen von Essen stehen als Text da, nicht als HTML');
 check(await mzKarte.locator('details.aeltere summary').textContent() === 'Ältere Tage (1)', 'Mahlzeit: ältere Tage zugeklappt darunter');
-check(!/(zu hoch|zu niedrig|gut|schlecht)/i.test(mzText), 'die Werte werden nicht bewertet');
+check(mzText.includes(`Blutdruck am ${M.datumKurz(heute)}: 131/82 um 07:20 · Puls 68 · 2 Messungen`) && mzText.includes('Blutdruck 138/86 um 07:45'), 'aufgeklappt: der Blutdruck im Überblick und je Tag');
+check(!/(zu hoch|zu niedrig|gut|schlecht|erhöht|normal)/i.test(mzText), 'die Werte werden nicht bewertet');
 check(await page.locator('.satz').textContent() === 'In den letzten 7 Tagen benutzt: 7 von 9 Apps.', 'oben der Satz, wie viele benutzt werden');
 const workout = page.locator('article[data-app="workout"]');
 check(await workout.locator('.pille').textContent() === 'heute' && await workout.evaluate((e) => e.classList.contains('stufe-frisch')), 'Workout: Pille „heute“, grün');

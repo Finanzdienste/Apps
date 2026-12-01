@@ -6,7 +6,9 @@
  * ich kann all seine gesundheitsdaten haben“, 21.11.; mahlzeit/README.md
  * v10/v13). Die App schickt Gewicht, Blutzucker, HbA1c, Schlaf und Schritte
  * der letzten 60 Tage (mahlzeit_lesen), dazu je Tag die Zahlen des
- * Lebenszeichens (Einträge, Hafer, Sport). Seit Mahlzeit v14 (Meine Apps a5)
+ * Lebenszeichens (Einträge, Hafer, Sport). Seit Mahlzeit v21 (Meine Apps a8)
+ * auch den Blutdruck – Tobi, 1.12.2026: „Ja, Blutdruck auch in Meine Apps“ –
+ * als Art „druck“: wert oben, dia unten, puls nach Wunsch. Seit Mahlzeit v14 (Meine Apps a5)
  * auch, was er isst – Tobi: „Ja ich will das essen auch sehen“ –, aber erst,
  * wenn Uwe in der App „Ja, darf er“ getippt hat.
  *
@@ -18,8 +20,8 @@
 import { tagKopf } from './tagebuch.js';
 
 const ZUCKER_WANN = { nuechtern: 'nüchtern', vor: 'vor dem Essen', nach: 'nach dem Essen', sonst: 'sonst' };
-const NAME = { gewicht: 'Gewicht', zucker: 'Blutzucker', hba1c: 'HbA1c', schlaf: 'Schlaf', schritte: 'Schritte' };
-const REIHE = ['gewicht', 'zucker', 'hba1c', 'schlaf', 'schritte'];
+const NAME = { gewicht: 'Gewicht', zucker: 'Blutzucker', druck: 'Blutdruck', hba1c: 'HbA1c', schlaf: 'Schlaf', schritte: 'Schritte' };
+const REIHE = ['gewicht', 'zucker', 'druck', 'hba1c', 'schlaf', 'schritte'];
 const TAGESZEIT = { morgens: 'morgens', mittags: 'mittags', nachmittags: 'nachmittags', abends: 'abends' };
 const ZEIT_REIHE = ['morgens', 'mittags', 'nachmittags', 'abends'];
 
@@ -41,7 +43,7 @@ function schlafText(min) {
   return rest ? `${std} Std. ${rest} Min.` : `${std} Std.`;
 }
 
-/** Ein Wert als Text, ohne Namen: „124,6 kg“, „132 mg/dl um 07:40, nüchtern“. */
+/** Ein Wert als Text, ohne Namen: „124,6 kg“, „132 mg/dl um 07:40, nüchtern“, „135/85 um 07:20 · Puls 72“. */
 export function wertText(w) {
   const v = zahl(w.wert);
   if (v === null) return '';
@@ -51,6 +53,12 @@ export function wertText(w) {
     case 'zucker': {
       const dazu = [w.uhr ? `um ${w.uhr}` : '', ZUCKER_WANN[w.wann] || ''].filter(Boolean).join(', ');
       return `${kommazahl(v, 0)} mg/dl${dazu ? ` ${dazu}` : ''}`;
+    }
+    case 'druck': {
+      const dia = zahl(w.dia);
+      if (dia === null) return '';
+      const puls = w.puls === null || w.puls === undefined || w.puls === '' ? null : zahl(w.puls);
+      return `${kommazahl(v, 0)}/${kommazahl(dia, 0)}${w.uhr ? ` um ${w.uhr}` : ''}${puls ? ` · Puls ${kommazahl(puls, 0)}` : ''}`;
     }
     case 'hba1c': return `${kommazahl(v)} %`;
     case 'schlaf': return `${schlafText(v)}${uhr}`;
@@ -65,7 +73,8 @@ export function wertText(w) {
  */
 function alleWerte(eintrag) {
   const e = eintrag || {};
-  const gut = (w) => w && istTag(w.tag) && NAME[w.art] && zahl(w.wert) !== null;
+  // Ein Blutdruck ohne unteren Wert ist keiner.
+  const gut = (w) => w && istTag(w.tag) && NAME[w.art] && zahl(w.wert) !== null && (w.art !== 'druck' || (w.dia !== null && w.dia !== undefined && zahl(w.dia) !== null));
   const werte = liste(e.werte).filter(gut);
   const hat = new Set(werte.map((w) => `${w.tag}|${w.art}`));
   liste(e.uhr).filter(gut).forEach((u) => {
@@ -155,7 +164,7 @@ export function werteUeberblick(eintrag) {
       const [, m0, d0] = erst.tag.split('-');
       z += ` (seit ${Number(d0)}.${Number(m0)}.: ${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${kommazahl(Math.abs(diff))} kg)`;
     }
-    if (art === 'zucker' && reihe.length > 1) z += ` · ${reihe.length} Messungen`;
+    if ((art === 'zucker' || art === 'druck') && reihe.length > 1) z += ` · ${reihe.length} Messungen`;
     zeilen.push(z);
   });
   const essen = essenJeTag(eintrag);
