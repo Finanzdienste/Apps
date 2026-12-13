@@ -12,6 +12,23 @@ Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
 
+## Die Wette mit Uwe (a9, 13.12.2026)
+
+Tobi, 12.12.2026: „Kann man nicht iwie machen Uwe überweist mir 200€ und für
+jeden Tag an dem er gewisse Ziele erreicht hat überweis Ich ihm 10€ zurück
+oder so?“ – „Kannst ihm den Vorschlag ja als Pop up einspielen und er klickt
+ja oder nein“.
+
+Mahlzeit v35 fragt Uwe in einem Fenster (Regeln im Mahlzeit-README „Die
+Wette mit Tobi“: 200 €, 10 € je Tag mit 5 Portionen Obst/Gemüse und 10.000
+Schritten, 28 Tage). Seine Antwort, die geschafften Tage und der Betrag
+kommen über `mahlzeit_wette` in `mahlzeit_lesen` (Feld `wette`). In der
+Karte Mahlzeit steht dann eine Zeile (`wetteZeile()` in `js/modell.js`):
+„Uwe hat Nein gesagt“, vor dem Start „er überweist dir 200 €, los geht’s am
+…“, während „💶 Wette mit Uwe: Tag N von 28 · k Tage geschafft (zuletzt …) –
+bisher X € an ihn zurück.“, am Ende „… X € an ihn zurück, Y € bleiben bei
+dir.“ Überweisen müsst ihr selbst. Test: `tests/test-apps.mjs`.
+
 ## Als App aufs Handy, ohne Startbildschirm (a6)
 
 > Tobi, 26.11.2026: *„Ich will die Master Übersicht als App auf mein Handy

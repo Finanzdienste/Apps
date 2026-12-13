@@ -277,6 +277,17 @@ check(W.wertText({ art: 'druck', wert: 135, dia: 85, puls: 72, uhr: '07:20' }) =
 check(![...wb.ueberblick, ...wb.tage.flatMap((t) => t.werte)].join().match(/199|undefined|null/), 'ein Blutdruck ohne unteren Wert erscheint nicht – kein „undefined“, kein „null“');
 const sqlText = readFileSync(path.join(ORDNER, 'tools', 'apps-uebersicht.sql'), 'utf8');
 check(/'dia', w\.dia, 'puls', w\.puls/.test(sqlText), 'mahlzeit_lesen gibt den unteren Wert und den Puls mit aus');
+
+// a9: die Wette mit Uwe (Mahlzeit v35) – oben in der Karte, ohne Aufklappen.
+const mitWette = (w) => M.auswerten(zahlen(H), H, { mahlzeit: uweWerte(H).map((e) => (e.wer === 'Uwe' ? { ...e, wette: w } : e)) }).find((a) => a.id === 'mahlzeit').zeilen;
+check(mitWette({ antwort: 'nein', am: vor(2) }).includes(`💶 Wette: Uwe hat am ${M.datumKurz(vor(2))} Nein gesagt.`), 'Wette: Nein');
+check(mitWette({ antwort: 'ja', am: H, start: vor(-1), ende: vor(-28), ok_tage: [], zurueck: 0 }).some((z) => z.includes('Ja gesagt') && z.includes('200 €') && z.includes(M.datumKurz(vor(-1)))), 'Wette: Ja, geht morgen los');
+const lauf = mitWette({ antwort: 'ja', am: vor(6), start: vor(5), ende: vor(-22), ok_tage: [vor(5), vor(2)], zurueck: 20 });
+check(lauf.includes(`💶 Wette mit Uwe: Tag 6 von 28 · 2 Tage geschafft (zuletzt ${M.datumKurz(vor(2))}) – bisher 20 € an ihn zurück.`), `Wette läuft: Tag, Tage, Betrag (${lauf.join(' | ')})`);
+const aus28 = mitWette({ antwort: 'ja', am: vor(40), start: vor(39), ende: vor(12), ok_tage: [vor(30)], zurueck: 10 });
+check(aus28.some((z) => z.includes('vorbei') && z.includes('1 von 28') && z.includes('10 € an ihn zurück') && z.includes('190 € bleiben bei dir')), 'Wette vorbei: Abrechnung');
+check(!mitWette(null).some((z) => z.includes('Wette')), 'ohne Wette: nichts');
+check(/'wette', \(/.test(sqlText) && /union select geraet from mahlzeit_wette/.test(sqlText), 'mahlzeit_lesen gibt die Wette mit aus');
 const t1 = wb.tage.find((t) => t.tag === vor(1));
 check(t1.werte.join(' | ') === 'Schritte 4.210 ⌚' && t1.zahlen === '3 Einträge · 3 × Hafer', `die Uhr nur, wo die App für den Tag nichts hat (${t1.werte.join(' | ')})`);
 check(W.werteTage(null).length === 0 && W.werteUeberblick({ werte: [{ art: 'gewicht', tag: 'x', wert: 'y' }] }).length === 0, 'kaputte Werte brechen nichts');

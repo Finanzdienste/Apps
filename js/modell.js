@@ -146,6 +146,31 @@ const text = (x) => (x === null || x === undefined ? '' : String(x).trim());
 const liste = (x) => (Array.isArray(x) ? x : []);
 const mehrzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
 
+/*
+ * Die Wette mit Uwe (Mahlzeit v35): 200 € Einsatz, 10 € zurück je Tag mit
+ * 5 Portionen Obst und Gemüse und 10.000 Schritten, 28 Tage ab dem Tag nach
+ * seinem Ja. Die Tage zählt Mahlzeit auf seinem Handy (mahlzeit_wette).
+ */
+export const WETTE_EINSATZ = 200;
+export const WETTE_TAGE = 28;
+
+export function wetteZeile(wer, w, heute) {
+  if (!w || typeof w !== 'object') return '';
+  const am = tagAus(w.am);
+  if (w.antwort === 'nein') return `💶 Wette: ${wer} hat ${am ? `am ${datumKurz(am)} ` : ''}Nein gesagt.`;
+  if (w.antwort !== 'ja') return '';
+  const start = tagAus(w.start);
+  const ende = tagAus(w.ende);
+  if (!start || !ende) return '';
+  const ok = liste(w.ok_tage).map(tagAus).filter(Boolean);
+  const zurueck = Math.max(0, Math.min(WETTE_EINSATZ, Math.round(zahl(w.zurueck))));
+  if (heute < start) return `💶 Wette: ${wer} hat ${am ? `am ${datumKurz(am)} ` : ''}Ja gesagt – er überweist dir ${WETTE_EINSATZ} €, los geht’s am ${datumKurz(start)}.`;
+  if (heute > ende) return `💶 Wette mit ${wer} vorbei (${datumKurz(ende)}): ${ok.length} von ${WETTE_TAGE} Tagen geschafft – ${zurueck} € an ihn zurück, ${WETTE_EINSATZ - zurueck} € bleiben bei dir.`;
+  const tagNr = Math.min(WETTE_TAGE, Math.round((Date.parse(heute) - Date.parse(start)) / 864e5) + 1);
+  const zuletzt = ok.length ? ` (zuletzt ${datumKurz(ok.at(-1))})` : '';
+  return `💶 Wette mit ${wer}: Tag ${tagNr} von ${WETTE_TAGE} · ${mehrzahl(ok.length, 'Tag', 'Tage')} geschafft${zuletzt} – bisher ${zurueck} € an ihn zurück.`;
+}
+
 /**
  * Aus der Antwort von apps_uebersicht() je App:
  *   { app, zuletzt, stufe, wann, streifen: [{ tag, an, sekunden }], aktiv,
@@ -235,6 +260,12 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
   // Uwes Werte (mahlzeit_lesen, Meine Apps a4): je Gerät mit Werten ein
   // aufklappbarer Verlauf, dazu je Tag die Zahlen des Lebenszeichens. Ein
   // Gerät, das nur Uhr-Zeilen hat und nicht Uwe ist, war ein Test.
+  // Die Wette (Mahlzeit v35, Meine Apps a9): oben in der Karte, was Uwe
+  // geantwortet hat und was Tobi ihm zurückzahlt – ohne Aufklappen.
+  liste(mahlzeit).forEach((e) => {
+    const z = e && e.wer && wetteZeile(e.wer, e.wette, heute);
+    if (z) apps.get('mahlzeit').zeilen.push(z);
+  });
   apps.get('mahlzeit').werteBuecher = liste(mahlzeit)
     .filter((e) => e && e.wer && (liste(e.werte).length || liste(e.essen).length || (e.wer === 'Uwe' && liste(e.uhr).length)))
     .map((e) => ({

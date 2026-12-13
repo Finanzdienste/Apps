@@ -208,7 +208,9 @@ grant execute on function apps_uebersicht(text) to anon;
 -- (mahlzeit_essen, mahlzeit/supabase/essen.sql) – erst nach seinem „Ja“ in der
 -- App. Seit Mahlzeit v21 (Meine Apps a8) auch den Blutdruck: Art „druck“, wert
 -- oben, dia unten, puls nach Wunsch (mahlzeit/supabase/werte.sql im Repo
--- Workout). Dasselbe Passwort wie die anderen Übersichten.
+-- Workout). Seit Mahlzeit v35 (Meine Apps a9) auch die Wette: Uwes Antwort,
+-- die geschafften Tage und was zurückgeht (mahlzeit_wette,
+-- mahlzeit/supabase/wette.sql). Dasselbe Passwort wie die anderen Übersichten.
 create or replace function mahlzeit_lesen(pass text)
 returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -230,9 +232,14 @@ begin
                select jsonb_agg(jsonb_build_object('tag', e.tag, 'zeit', e.zeit, 'name', e.name, 'portion', e.portion,
                                                    'menge', e.menge, 'kcal', e.kcal, 'kh', e.kh, 'ei', e.ei, 'hafer', e.hafer)
                                 order by e.tag, e.at, e.id)
-               from mahlzeit_essen e where e.geraet = g.geraet and e.tag >= ab), '[]'::jsonb))
+               from mahlzeit_essen e where e.geraet = g.geraet and e.tag >= ab), '[]'::jsonb),
+             'wette', (
+               select jsonb_build_object('antwort', x.antwort, 'am', x.am, 'start', x.start, 'ende', x.ende,
+                                         'ok_tage', to_jsonb(x.ok_tage), 'zurueck', x.zurueck, 'at', x.at)
+               from mahlzeit_wette x where x.geraet = g.geraet))
            order by exists (select 1 from mahlzeit_name m where m.geraet = g.geraet) desc, g.geraet)
-    from (select geraet from mahlzeit_werte union select geraet from mahlzeit_uhr union select geraet from mahlzeit_essen) g
+    from (select geraet from mahlzeit_werte union select geraet from mahlzeit_uhr union select geraet from mahlzeit_essen
+          union select geraet from mahlzeit_wette) g
     where g.geraet <> 'testclaude01'), '[]'::jsonb);
 end $$;
 revoke all on function mahlzeit_lesen(text) from public, anon, authenticated;
