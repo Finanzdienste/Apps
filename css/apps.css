@@ -182,3 +182,11 @@ details[open] > summary::before { transform: rotate(90deg); }
 /* Uwes Werte aus Mahlzeit (Meine Apps a4) */
 .werte-liste { list-style: none; padding: 0; margin: 4px 0 0; }
 .werte-liste li { padding: 2px 0; font-size: .94rem; overflow-wrap: anywhere; }
+
+/* Uhrzeiten in Frag mal (Meine Apps a10): je Stunde ein Kästchen, je
+ * dunkler, an desto mehr Tagen. */
+.stunden { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; margin: 8px 0 2px; }
+.stunden i { display: block; height: 26px; border-radius: 3px; background: var(--kaestchen); }
+.stunden i.an { background: var(--haupt); opacity: calc(.35 + .65 * var(--anteil, 1)); }
+.stunden-fuss { display: grid; grid-template-columns: repeat(4, 1fr); font-size: .78rem; color: var(--leise); margin-bottom: 4px; }
+.eintraege.besuche li { grid-template-columns: 7.4em 1fr; }

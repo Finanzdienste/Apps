@@ -12,6 +12,7 @@
 
 import { tagebuchTage, standardMittel } from './tagebuch.js';
 import { werteTage, werteUeberblick } from './werte.js';
+import { uhrzeiten, werVon } from './uhrzeiten.js';
 
 /** So viele Tage zeigt der Streifen je App. */
 export const TAGE = 14;
@@ -51,7 +52,7 @@ export const APPS = [
   },
   {
     id: 'fragmal', name: 'Frag mal', pfad: '../Amy/', farbe: '#c2477a',
-    quelle: 'Anmeldungen und Chats (aus den Kosten)',
+    quelle: 'Anmeldungen, Uhrzeiten (geöffnet und gefragt, seit 17.12.2026) und Antworten (aus den Kosten)',
   },
   {
     id: 'widget', name: 'Bildschirmzeit-Widget', pfad: null, farbe: '#455a64',
@@ -285,14 +286,15 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
   const leuteFreizeit = liste(d.freizeit).length;
   if (leuteFreizeit) apps.get('freizeit').zeilen.push(`${mehrzahl(leuteFreizeit, 'Person', 'Personen')} im Raum`);
 
-  // Frag mal: Konten (Anmelden und Weiterlaufen der Sitzung) und Chats.
-  liste(d.fragmal_konten).forEach((z) => merke(person('fragmal', `Konto ${z.nr}`), tagAus(z.zuletzt)));
+  // Frag mal: Konten (Anmelden und Weiterlaufen der Sitzung) und Chats. Seit
+  // a10 mit Namen (fragmal_name), sonst „Konto 1“.
+  liste(d.fragmal_konten).forEach((z) => merke(person('fragmal', text(z.wer) || `Konto ${z.nr}`), tagAus(z.zuletzt)));
   const kiBox = { n: 0, zuletzt: null };
   const chats = new Map();
   liste(d.fragmal).forEach((z) => {
     const tag = tagAus(z.tag);
     if (z.app === 'fragmal') {
-      const p = person('fragmal', z.konto ? `Konto ${z.konto}` : 'ohne Konto');
+      const p = person('fragmal', werVon(z));
       merke(p, tag);
       if (p && imFenster.has(tag)) chats.set(p, (chats.get(p) || 0) + zahl(z.n));
     } else if (z.app === 'boxenstopp' && tag) {
@@ -301,6 +303,15 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
     }
   });
   chats.forEach((n, p) => p.notiz.push(`${mehrzahl(n, 'Antwort', 'Antworten')} in ${TAGE} Tagen`));
+  // Uhrzeiten (a10): wann geöffnet und wann gefragt wurde (fragmal_zeiten) –
+  // je Person aufklappbar, in der Zeile die Uhrzeit des letzten Besuchs.
+  const fm = apps.get('fragmal');
+  fm.uhrBuecher = uhrzeiten(d.fragmal_zeiten, heute, ab);
+  fm.uhrBuecher.forEach((u) => {
+    const p = person('fragmal', u.wer);
+    u.tage.forEach((t) => merke(p, t.tag));
+    if (p) p.notiz.unshift(`zuletzt ${u.zuletzt.tag === heute ? '' : `am ${datumKurz(u.zuletzt.tag)} `}um ${u.zuletzt.uhr}`);
+  });
   if (kiBox.zuletzt) {
     apps.get('boxenstopp').zeilen.push(kiBox.n
       ? `KI: ${mehrzahl(kiBox.n, 'Anfrage', 'Anfragen')} in ${TAGE} Tagen, zuletzt ${wann(kiBox.zuletzt, heute)}`

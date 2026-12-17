@@ -20,7 +20,8 @@
 -- nichts doppelt an und löscht keine Zeilen. Voraussetzung ist admin_liste(text)
 -- aus der Einrichtung der Workout-App – dasselbe Passwort, es steht auch hier
 -- nicht –, und die Tabellen der anderen Apps, darunter mahlzeit_name aus
--- mahlzeit/supabase/geraet.sql im Repo Workout.
+-- mahlzeit/supabase/geraet.sql im Repo Workout und fragmal_nutzung aus
+-- supabase/sql/nutzung.sql im Repo Amy.
 
 create table if not exists apps_tag (
   app text not null,
@@ -175,18 +176,28 @@ begin
                'bock', (select max(b.geaendert) from freizeit_bock b where b.raum = p.raum and b.person = p.person))
              order by p.angelegt)
       from freizeit_person p), '[]'::jsonb),
+    -- Seit a10 mit Namen (fragmal_name, unten); ohne Eintrag bleibt es „Konto 1“.
     'fragmal_konten', coalesce((
-      select jsonb_agg(jsonb_build_object('nr', nr, 'angelegt', angelegt, 'zuletzt', zuletzt) order by nr)
+      select jsonb_agg(jsonb_build_object('nr', nr, 'wer', wer, 'angelegt', angelegt, 'zuletzt', zuletzt) order by nr)
       from (select row_number() over (order by u.created_at) nr, u.created_at angelegt,
+                   (select f.name from fragmal_name f where f.nutzer = u.id) wer,
                    greatest(u.last_sign_in_at,
                             (select max(greatest(s.refreshed_at, s.updated_at)) from auth.sessions s where s.user_id = u.id)) zuletzt
             from auth.users u) x), '[]'::jsonb),
     'fragmal', coalesce((
-      select jsonb_agg(jsonb_build_object('app', app, 'konto', nr, 'tag', t, 'n', n) order by app, t)
-      from (select k.app, (k.zeit at time zone 'Europe/Berlin')::date t, kn.nr, count(*) n
+      select jsonb_agg(jsonb_build_object('app', app, 'konto', nr, 'wer', wer, 'tag', t, 'n', n) order by app, t)
+      from (select k.app, (k.zeit at time zone 'Europe/Berlin')::date t, kn.nr, f.name wer, count(*) n
             from fragmal_kosten k
             left join (select id, row_number() over (order by created_at) nr from auth.users) kn on kn.id = k.nutzer
-            where k.zeit >= ab group by 1, 2, 3) x), '[]'::jsonb),
+            left join fragmal_name f on f.nutzer = k.nutzer
+            where k.zeit >= ab group by 1, 2, 3, 4) x), '[]'::jsonb),
+    -- Seit a10: wann Frag mal geöffnet und wann gefragt wurde (fragmal_nutzung, unten)
+    'fragmal_zeiten', coalesce((
+      select jsonb_agg(jsonb_build_object('konto', kn.nr, 'wer', f.name, 'zeit', z.zeit, 'art', z.art) order by z.zeit)
+      from fragmal_nutzung z
+      left join (select id, row_number() over (order by created_at) nr from auth.users) kn on kn.id = z.nutzer
+      left join fragmal_name f on f.nutzer = z.nutzer
+      where z.zeit >= ab), '[]'::jsonb),
     -- Seit a7: wer in Boxenstopp an welchem Tag etwas geändert hat (boxenstopp_aktiv, unten)
     'boxenstopp', coalesce((
       select jsonb_agg(jsonb_build_object('wer', wer, 'liste', liste, 'tag', tag, 'anzahl', anzahl, 'zuletzt', zuletzt) order by wer, tag)
@@ -292,3 +303,27 @@ begin
 end $$;
 revoke all on function boxenstopp_aktiv_melden(date, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function boxenstopp_aktiv_melden(date, jsonb, jsonb) to anon;
+
+-- Meine Apps a10 (17.12.2026): Uhrzeiten in Frag mal.
+-- Tobi: „ich will sehen können zu welchen Uhrzeiten Amy die KI app nutzt“.
+-- Bis dahin sah die Übersicht nur den Tag der letzten Anmeldung und, aus den
+-- Kosten, an welchen Tagen Claude geantwortet hat – keine Uhrzeit. Seit dem
+-- 17.12. schreibt die Funktion amy-chat (Repo Finanzdienste/Amy, PR #19) je
+-- angemeldeter Anfrage eine Zeile: Zeit, Nutzer und ob die App geöffnet wurde
+-- („offen“: die Abfrage des Guthabens beim Start und beim Zurückkommen) oder
+-- eine Frage kam („frage“). Kein Text, kein Modell. Die Tabelle legt
+-- supabase/sql/nutzung.sql im Repo Amy an; Frag mal sagt Amy einmal und in den
+-- Einstellungen, dass Tobi die Uhrzeiten sieht. apps_uebersicht liefert sie
+-- oben als fragmal_zeiten.
+--
+-- Damit dort „Amy“ steht statt „Konto 1“: fragmal_name, je Konto ein Name.
+-- Nutzer-IDs gehören nicht ins Repo – eingetragen wird über eine Abfrage, etwa
+--   insert into fragmal_name (nutzer, name)
+--   select id, '<Name>' from auth.users order by created_at offset <Nr. - 1> limit 1;
+create table if not exists fragmal_name (
+  nutzer uuid primary key references auth.users (id) on delete cascade,
+  name text not null check (length(btrim(name)) between 1 and 40)
+);
+comment on table fragmal_name is 'Meine Apps a10: Namen der Frag-mal-Konten für Tobis Übersicht. Lesen nur über apps_uebersicht(pass).';
+alter table fragmal_name enable row level security;
+revoke all on table fragmal_name from anon, authenticated;

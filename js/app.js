@@ -14,11 +14,12 @@
  * Dazu, mit demselben Passwort, das Tagebuch, das jemand in Body Check mit
  * Tobi teilt (bodycheck_lesen, Meine Apps a3). Es liegt mit im Stand dieses
  * Geräts; wird das Teilen beendet, ist es beim nächsten Laden auch hier weg.
- * Ebenso Uwes Werte aus Mahlzeit (mahlzeit_lesen, Meine Apps a4).
+ * Ebenso Uwes Werte aus Mahlzeit (mahlzeit_lesen, Meine Apps a4). Die
+ * Uhrzeiten in Frag mal (a10) kommen mit apps_uebersicht.
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a9';
+export const FASSUNG = 'a10';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',
@@ -199,6 +200,36 @@ function werteHtml(app, heute) {
   }).join('');
 }
 
+/* Frag mal (a10): je Person die Uhrzeiten – oben der Streifen 0–24 Uhr (je
+ * Stunde: an wie vielen der letzten 14 Tage), darunter die Besuche je Tag. */
+function uhrzeitenHtml(app, heute) {
+  if (!app.uhrBuecher || !app.uhrBuecher.length) return '';
+  const ab = letzteTage(heute)[0];
+  const tagHtml = (t) => `<section class="tag">
+      <h3>${esc(t.kopf)}</h3>
+      <p class="tageswerte">${esc(t.summe)}</p>
+      <ul class="eintraege besuche">${t.besuche.map((b) => `<li><span class="zeit">${esc(b.zeit)}</span><span>${esc(b.text)}</span></li>`).join('')}</ul>
+    </section>`;
+  return app.uhrBuecher.map((ub) => {
+    const max = Math.max(1, ...ub.stunden);
+    const zellen = ub.stunden.map((n, h) => {
+      const titel = `${h}–${h + 1} Uhr${n ? `: an ${n} ${n === 1 ? 'Tag' : 'Tagen'}` : ''}`;
+      return `<i class="${n ? 'an' : ''}" style="--anteil:${(n / max).toFixed(2)}" title="${esc(titel)}"></i>`;
+    }).join('');
+    const neu = ub.tage.filter((t) => t.tag >= ab);
+    const alt = ub.tage.filter((t) => t.tag < ab);
+    return `<details class="tagebuch uhrzeiten" data-key="${esc(`fz:${ub.wer}`)}">
+        <summary>${esc(`Uhrzeiten von ${ub.wer}`)}</summary>
+        ${ub.ueberblick.map((z) => `<p class="zeile">${esc(z)}</p>`).join('')}
+        <div class="stunden" role="img" aria-label="${esc(`Zu welchen Uhrzeiten ${ub.wer} Frag mal in den letzten ${TAGE} Tagen benutzt hat`)}">${zellen}</div>
+        <div class="stunden-fuss"><span>0 Uhr</span><span>6</span><span>12</span><span>18</span></div>
+        ${!neu.length ? `<p class="leise">In den letzten ${TAGE} Tagen nicht.</p>` : ''}
+        ${neu.map(tagHtml).join('')}
+        ${alt.length ? `<details class="aeltere" data-key="${esc(`fzalt:${ub.wer}`)}"><summary>${esc(`Ältere Tage (${alt.length})`)}</summary>${alt.map(tagHtml).join('')}</details>` : ''}
+      </details>`;
+  }).join('');
+}
+
 function karte(app, heute) {
   const symbol = app.pfad ? `<img class="symbol-bild" alt="" src="${esc(`${app.pfad}icon-192.png`)}">` : '';
   const kopf = `<header>
@@ -221,7 +252,7 @@ function karte(app, heute) {
     : '';
   const leer = !app.leute.length && !app.weitere.length ? `<p class="leise">${esc(app.leer || 'Noch nichts gemeldet.')}</p>` : '';
   const zeilen = app.zeilen.map((z) => `<p class="zeile">${esc(z)}</p>`).join('');
-  const tagebuch = tagebuchHtml(app, heute) + werteHtml(app, heute);
+  const tagebuch = tagebuchHtml(app, heute) + werteHtml(app, heute) + uhrzeitenHtml(app, heute);
   const tbFehler = app.id === 'bodycheck' && aktuell && aktuell.bodycheckFehler
     ? `<p class="blind">${esc(`Das Tagebuch ließ sich gerade nicht holen${aktuell.bodycheckGeholt ? ` – hier steht der Stand von ${wannGeholt(aktuell.bodycheckGeholt)}` : ''}.`)}</p>`
     : '';
@@ -287,7 +318,7 @@ function zeichnen() {
       </div>
     </section>
     <section id="apps">${apps.map((a) => karte(a, heute)).join('')}</section>
-    <p class="leise klein fuss">Je App: wer sie an welchem der letzten ${TAGE} Tage benutzt hat. Grün bis 2 Tage, gelb bis 7, rot länger. „Tobi“ kommt vom Bildschirmzeit-Widget. Werte und Einträge stehen hier nur, wo jemand zugestimmt hat: Uwes Werte aus Mahlzeit, das in Body Check geteilte Tagebuch.</p>`;
+    <p class="leise klein fuss">Je App: wer sie an welchem der letzten ${TAGE} Tage benutzt hat. Grün bis 2 Tage, gelb bis 7, rot länger. „Tobi“ kommt vom Bildschirmzeit-Widget. Werte und Einträge stehen hier nur, wo jemand zugestimmt hat: Uwes Werte aus Mahlzeit, das in Body Check geteilte Tagebuch. Dass du die Uhrzeiten in Frag mal siehst, sagt die App Amy.</p>`;
   haupt.querySelectorAll('details[data-key]').forEach((d) => { if (offen.has(d.dataset.key)) d.open = true; });
   $('#neu').addEventListener('click', () => holen());
   $('#abmelden').addEventListener('click', () => {

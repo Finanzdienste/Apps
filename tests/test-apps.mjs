@@ -293,6 +293,60 @@ check(t1.werte.join(' | ') === 'Schritte 4.210 ⌚' && t1.zahlen === '3 Einträg
 check(W.werteTage(null).length === 0 && W.werteUeberblick({ werte: [{ art: 'gewicht', tag: 'x', wert: 'y' }] }).length === 0, 'kaputte Werte brechen nichts');
 check(M.auswerten({ heute: H }, H).find((a) => a.id === 'mahlzeit').werteBuecher.length === 0, 'ohne mahlzeit_lesen kein Verlauf');
 
+// --- Ohne Browser: Uhrzeiten in Frag mal (Meine Apps a10)
+// Tobi, 17.12.2026: „ich will sehen können zu welchen Uhrzeiten Amy die KI app nutzt“. amy-chat merkt sich
+// seit dem 17.12. je Anfrage Zeit und Art (fragmal_nutzung); apps_uebersicht schickt sie als fragmal_zeiten.
+const U = await import(path.join(ORDNER, 'js', 'uhrzeiten.js'));
+/** fragmal_zeiten, wie apps_uebersicht sie schickt (Zeiten in UTC; H liegt in der Winterzeit). */
+function fragmalZeiten(heute) {
+  const v = (n) => vor(n, heute);
+  const z = (tag, uhr, art, wer = 'Amy', konto = 1) => ({ konto, wer, zeit: `${tag}T${uhr}:00+00:00`, art });
+  return [
+    z(v(0), '11:54', 'offen'), z(v(0), '11:56', 'frage'), z(v(0), '12:20', 'frage'), // Berlin 12:54–13:20 · 2 Fragen
+    z(v(0), '17:02', 'offen'), // 18:02 · nur geöffnet
+    z(v(1), '19:30', 'offen'), z(v(1), '19:31', 'frage'), // 20:30–20:31 · 1 Frage
+    z(v(3), '22:40', 'offen'), z(v(3), '22:50', 'offen'), // 23:40–23:50 · nur geöffnet
+    z(v(3), '23:05', 'frage'), // 00:05 – schon der nächste Tag in Berlin
+    z(v(20), '08:00', 'offen'), // älter als 14 Tage
+    z(v(2), '07:00', 'frage', 'Tobi', 2),
+    z(v(5), '10:00', 'offen', null, 3),
+  ];
+}
+const fzAb = M.letzteTage(H)[0];
+const ub = U.uhrzeiten(fragmalZeiten(H), H, fzAb);
+check(ub.map((u) => u.wer).join() === 'Amy,Tobi,Konto 3', `je Person, zuletzt da zuerst; ohne Namen „Konto 3“ (${ub.map((u) => u.wer).join()})`);
+const ua = ub[0];
+check(ua.ueberblick.join(' | ') === 'Zuletzt heute um 18:02 | In 14 Tagen: 5 Besuche an 4 Tagen, 4 Fragen | Nach Tageszeit: abends 2 · nachts 2 · mittags 1',
+  `Amy: Überblick (${ua.ueberblick.join(' | ')})`);
+check(ua.stunden.length === 24 && [0, 12, 13, 18, 20, 23].every((h) => ua.stunden[h] === 1) && ua.stunden.reduce((a, b) => a + b, 0) === 6,
+  `der Streifen 0–24 Uhr: je Stunde an wie vielen Tagen, nur die letzten 14 (${ua.stunden.join('')})`);
+check(ua.tage.map((t) => t.tag).join() === [0, 1, 2, 3, 20].map((n) => vor(n)).join(), 'die Tage, neuester zuerst – 00:05 zählt zum nächsten Tag');
+check(ua.tage[0].kopf === T.tagKopf(H) && ua.tage[0].summe === '2 Besuche · 2 Fragen'
+  && ua.tage[0].besuche.map((b) => `${b.zeit} ${b.text}`).join(' | ') === '12:54–13:20 2 Fragen | 18:02 nur geöffnet',
+  `heute: zwei Besuche, unter 30 Minuten Pause gehört zusammen (${ua.tage[0].besuche.map((b) => `${b.zeit} ${b.text}`).join(' | ')})`);
+check(ua.tage[3].besuche[0].zeit === '23:40–23:50' && ua.tage[3].summe === '1 Besuch · nur geöffnet' && ua.tage[2].summe === '1 Besuch · 1 Frage', 'nur geöffnet, und eine Frage nach Mitternacht für sich');
+const pausen = U.besuche(U.zeitpunkte([{ zeit: `${H}T10:00:00Z` }, { zeit: `${H}T10:29:00Z` }, { zeit: `${H}T11:00:00Z`, art: 'frage' }]));
+check(pausen.length === 2 && U.besuchText(pausen[0]).zeit === '11:00–11:29' && U.besuchText(pausen[1]).text === '1 Frage', 'Besuche: 29 Minuten Pause gehört zusammen, 31 nicht');
+check(U.zeitpunkte([{ zeit: '2026-07-24T22:30:00Z' }])[0].tag === '2026-07-25' && U.zeitpunkte([{ zeit: '2026-07-24T22:30:00Z' }])[0].uhr === '00:30', 'Uhrzeit in Berlin, auch in der Sommerzeit');
+check(U.uhrzeiten([{ zeit: 'kaputt' }, null, { wer: 'Amy' }], H, fzAb).length === 0 && U.uhrzeiten(null, H, fzAb).length === 0, 'kaputte Zeilen brechen nichts');
+check([4, 5, 11, 14, 18, 23, 0].map(U.tageszeit).join() === 'nachts,morgens,mittags,nachmittags,abends,nachts,nachts', 'Tageszeiten: morgens ab 5, mittags ab 11, nachmittags ab 14, abends ab 18, nachts ab 23');
+
+const benannt = (heute) => ({
+  ...zahlen(heute),
+  fragmal_konten: zahlen(heute).fragmal_konten.map((k) => ({ ...k, wer: k.nr === 1 ? 'Amy' : 'Tobi' })),
+  fragmal_zeiten: fragmalZeiten(heute),
+});
+const fm = M.auswerten(benannt(H), H).find((a) => a.id === 'fragmal');
+const amyFm = fm.leute.find((p) => p.name === 'Amy');
+check(fm.zuletzt === H && fm.stufe === 'frisch' && amyFm && amyFm.tage === 4 && amyFm.notiz[0] === 'zuletzt um 18:02', `Frag mal: Amy heute, an 4 Tagen, mit Uhrzeit (${amyFm && amyFm.notiz.join(' · ')})`);
+check(fm.leute.find((p) => p.name === 'Tobi').notiz[0] === `zuletzt am ${M.datumKurz(vor(2))} um 08:00`, 'Frag mal: Tobi mit Tag und Uhrzeit');
+check(![...fm.leute, ...fm.weitere].some((p) => /^Konto [12]$/.test(p.name)), 'mit Namen aus fragmal_name kein „Konto 1“ oder „Konto 2“ mehr');
+check(fm.uhrBuecher.length === 3 && M.auswerten({ heute: H }, H).find((a) => a.id === 'fragmal').uhrBuecher.length === 0, 'je Person ein aufklappbarer Verlauf, ohne Zeiten keiner');
+check(/'fragmal_zeiten', coalesce\(\(\s*select jsonb_agg\(jsonb_build_object\('konto', kn\.nr, 'wer', f\.name, 'zeit', z\.zeit, 'art', z\.art\)/.test(sql)
+  && /from fragmal_nutzung z/.test(sql) && /create table if not exists fragmal_name/.test(sql) && /'nr', nr, 'wer', wer/.test(sql),
+  'apps_uebersicht schickt fragmal_zeiten und die Namen aus fragmal_name');
+check(!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(sql), 'im SQL keine Nutzer-ID');
+
 // --- Im Browser
 const PORT = 8146;
 const BASIS = `http://127.0.0.1:${PORT}`;
@@ -306,6 +360,7 @@ const aufrufe = [];
 let modus = 'gut';
 let modusBc = 'geteilt';
 let modusMz = 'gut';
+let modusFz = false;
 let verzoegern = 0;
 const zaehle = (f) => aufrufe.filter((a) => a.url.endsWith(`/rpc/${f}`)).length;
 
@@ -331,7 +386,9 @@ async function kontext() {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(modusBc === 'leer' ? [] : geteilt(heute)) });
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(zahlen(heute)) });
+    const antwort = modusFz ? benannt(heute) : zahlen(heute);
+    if (modusFz) antwort.fragmal_zeiten.forEach((z) => { if (z.konto === 3) z.wer = '<img src=x onerror="window.__boese5=1">Lea'; });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(antwort) });
   });
   return ctx;
 }
@@ -408,6 +465,28 @@ check(await page.evaluate(() => localStorage.getItem('apps.pass.v1')) === '"gehe
 const stand1 = await page.evaluate(() => JSON.parse(localStorage.getItem('apps.stand.v1')));
 check(stand1 && stand1.daten && stand1.daten.heute === heute && stand1.geholt > 0, 'der Stand liegt im Speicher dieses Geräts');
 check((await page.locator('#stand').textContent()).startsWith('Stand: heute '), `darunter, von wann (${await page.locator('#stand').textContent()})`);
+
+// Frag mal (a10): die Uhrzeiten je Person, zugeklappt
+modusFz = true;
+await page.click('#neu');
+await page.waitForFunction(() => !document.querySelector('#stand').textContent.includes('lädt'));
+const fmKarte = page.locator('article[data-app="fragmal"]');
+const fmErwartet = U.uhrzeiten(fragmalZeiten(heute), heute, M.letzteTage(heute)[0])[0];
+check(await fmKarte.locator('details.uhrzeiten > summary').first().textContent() === 'Uhrzeiten von Amy'
+  && !(await fmKarte.locator('details.uhrzeiten').first().evaluate((d) => d.open)), 'Frag mal: „Uhrzeiten von Amy“, zugeklappt');
+check((await fmKarte.locator('.leute li').first().textContent()).includes(`Amy`) && (await fmKarte.locator('.leute li').first().textContent()).includes(`zuletzt um ${fmErwartet.zuletzt.uhr}`), 'in der Zeile die Uhrzeit des letzten Besuchs');
+await fmKarte.locator('details.uhrzeiten > summary').first().click();
+const fmDetails = fmKarte.locator('details.uhrzeiten').first();
+const fmText = await fmDetails.innerText();
+check(fmErwartet.ueberblick.every((z) => fmText.includes(z)) && fmText.includes(fmErwartet.tage[0].besuche[0].zeit) && fmText.includes('nur geöffnet'),
+  'aufgeklappt: Überblick und die Besuche je Tag');
+check(await fmDetails.locator('.stunden i').count() === 24 && await fmDetails.locator('.stunden i.an').count() === fmErwartet.stunden.filter((n) => n).length, 'aufgeklappt: 24 Kästchen, je Stunde eins');
+check(await fmDetails.locator('details.aeltere summary').textContent() === 'Ältere Tage (1)', 'ältere Tage zugeklappt darunter');
+check(await page.evaluate(() => !window.__boese5) && (await fmKarte.innerText()).includes('<img src=x'), 'Namen stehen als Text da, nicht als HTML');
+check(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'mit den Uhrzeiten kein Wischen zur Seite');
+modusFz = false;
+await page.click('#neu');
+await page.waitForFunction(() => !document.querySelector('#stand').textContent.includes('lädt'));
 
 // 2. Neu geöffnet: sofort der letzte Stand, dann aufgefrischt
 await page.evaluate(() => navigator.serviceWorker.ready);

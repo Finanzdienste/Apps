@@ -22,7 +22,7 @@
  * Fassung steht als FASSUNG in js/app.js (tests/test-apps.mjs vergleicht beide).
  */
 
-const VERSION = 'a9';
+const VERSION = 'a10';
 const CACHE = `meineapps-${VERSION}`;
 const BILDER = 'meineapps-bilder';
 
@@ -35,6 +35,7 @@ const SHELL = [
   './js/tagebuch.js',
   './js/bodycheck-woerter.js',
   './js/werte.js',
+  './js/uhrzeiten.js',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',

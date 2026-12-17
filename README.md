@@ -4,6 +4,8 @@ Tobis Übersicht über alle seine Apps: Für jede App zeigt sie, wer sie an
 welchem der letzten 14 Tage benutzt hat. Wo jemand zugestimmt hat, stehen auch
 Werte und Einträge da: bei Uwe (Mahlzeit) die Werte und, nach seinem „Ja“,
 das Essen, bei Body Check das Tagebuch, das jemand dort ausdrücklich teilt.
+Bei Frag mal stehen die Uhrzeiten, zu denen jemand die App öffnet und etwas
+fragt (seit a10) – das sagt die App Amy.
 
 **Adresse:** <https://finanzdienste.github.io/Apps/> – das Passwort ist
 dasselbe wie für die Übersicht in der Workout-App.
@@ -11,6 +13,52 @@ dasselbe wie für die Übersicht in der Workout-App.
 Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
+
+## Uhrzeiten in Frag mal (a10, 17.12.2026)
+
+> Tobi, 17.12.2026: *„ich will sehen können zu welchen Uhrzeiten Amy die KI
+> app nutzt“*
+
+**Vorher** kannte die Übersicht bei Frag mal nur den Tag der letzten
+Anmeldung (`auth.sessions`) und die Tage, an denen Claude geantwortet hat
+(`fragmal_kosten`) – keine Uhrzeit.
+
+**Jetzt** schreibt die Funktion `amy-chat` (Repo Finanzdienste/Amy, PR #19,
+am 17.12. eingespielt) je angemeldeter Anfrage eine Zeile in
+`fragmal_nutzung`: Zeit, Nutzer und Art – „offen“ (die App fragt beim Start
+und beim Zurückkommen ihr Guthaben ab) oder „frage“. Kein Text, kein Modell,
+keine Datei. `apps_uebersicht` schickt die Zeilen der letzten 60 Tage als
+`fragmal_zeiten`; `js/uhrzeiten.js` macht daraus je Person:
+
+- in der Zeile „zuletzt um 18:02“ (oder „zuletzt am 15.12. um 20:30“),
+- zugeklappt „Uhrzeiten von Amy“: oben „Zuletzt heute um …“, „In 14 Tagen:
+  5 Besuche an 4 Tagen, 4 Fragen“ und „Nach Tageszeit: abends 2 · …“
+  (morgens ab 5, mittags ab 11, nachmittags ab 14, abends ab 18, nachts ab
+  23 Uhr), darunter ein Streifen mit 24 Kästchen für die Stunden – je
+  dunkler, an desto mehr der letzten 14 Tage –, dann je Tag die Besuche
+  („12:54–13:20 · 2 Fragen“, „18:02 · nur geöffnet“), ältere Tage
+  zugeklappt.
+
+Ein **Besuch** ist, was am selben Tag weniger als 30 Minuten auseinanderliegt
+(`PAUSE_MIN`). Das Ende eines Besuchs ist die letzte Anfrage, nicht das
+Schließen der App – das sieht der Server nicht.
+
+**Namen statt „Konto 1/2“:** Tabelle `fragmal_name` (Nutzer → Name), am 17.12.
+mit Amy und Tobi gefüllt. Die Nutzer-IDs stehen nur in der Datenbank, nie
+hier (der Test prüft, dass im SQL keine steht); ein neues Konto ohne Eintrag
+heißt weiter „Konto 3“.
+
+**Amy weiß es:** Frag mal zeigt ihr einmal die Neuigkeit „Gut zu wissen: Tobi
+sieht die Uhrzeiten“ und in den Einstellungen unter Konto: „Tobi sieht in
+seiner Übersicht, zu welchen Uhrzeiten du Frag mal öffnest und etwas fragst –
+nicht, was du schreibst oder was Claude antwortet.“ Gefragt wird sie nicht
+(anders als Uwe und Body Check, wo Inhalte geteilt werden) – es sind nur
+Zeitpunkte, wie bei Boxenstopp (a7).
+
+Test: `tests/test-apps.mjs` (Rechnen mit erfundenen Zeiten in Winter- und
+Sommerzeit, Mitternacht, Pausen; im Browser die zugeklappte Liste, 24
+Kästchen, Namen als Text). In Frag mal: `tests/funktion.test.mjs` („Nutzung:
+Öffnen und Fragen werden mit Uhrzeit gemerkt …“).
 
 ## Die Wette mit Uwe (a9, 13.12.2026)
 
@@ -142,6 +190,7 @@ In Boxenstopp geprüft in `tests/test-aktiv.mjs`:
 | `js/modell.js` | aus den Zahlen je App: wer, wann, an welchen Tagen; `APPS` ist die Liste aller Apps |
 | `js/tagebuch.js` | das geteilte Tagebuch aus Body Check, nach Tagen |
 | `js/werte.js` | Uwes Werte und Essen aus Mahlzeit, nach Tagen |
+| `js/uhrzeiten.js` | Uhrzeiten in Frag mal: Besuche je Tag, Stunden-Streifen, Tageszeiten (a10) |
 | `js/bodycheck-woerter.js` | Namen zu den Kennungen von Body Check, erzeugt von `node tools/bodycheck-woerter.mjs <Klon von Bauchbuch>` |
 | `sw.js` | offline: Hülle im Vorrat `meineapps-<VERSION>`, Symbole der anderen Apps in `meineapps-bilder` |
 | `tools/apps-uebersicht.sql` | die Funktionen in Supabase (`apps_uebersicht`, `apps_tag` mit Triggern, `mahlzeit_lesen`, `boxenstopp_aktiv_melden`) |
@@ -188,7 +237,7 @@ dasselbe wie für die Workout-Übersicht; die Seite merkt es sich auf dem Gerät
 | Freizeit | Widget, „zuletzt in der App“ und Haken der Eingeladenen (`freizeit_person`, `freizeit_bock`) – die Eingeladenen wissen das („Tobi sieht deine Haken und wann du zuletzt in der App warst.“) |
 | Mahlzeit | Lebenszeichen (`mahlzeit_nutzung`): Uwe heißt Uwe, andere Geräte „Gerät 1a2b“; ein Gerät, das nur einen Tag kurz offen war, steht unter „Weitere“. Seit a4 dazu Uwes Werte (`mahlzeit_lesen`, siehe unten) |
 | Schilddrüse | Lebenszeichen (`sd_geraete`) – am 25.11. hatte sich noch kein Gerät gemeldet |
-| Frag mal | Anmeldung und Weiterlaufen der Sitzung (`auth.sessions`), Antworten aus `fragmal_kosten` (app `fragmal`); die Konten heißen „Konto 1/2“ nach Reihenfolge |
+| Frag mal | Anmeldung und Weiterlaufen der Sitzung (`auth.sessions`), Antworten aus `fragmal_kosten` (app `fragmal`); die Konten hießen „Konto 1/2“ nach Reihenfolge, seit a10 mit Namen aus `fragmal_name`. Seit a10 auch die Uhrzeiten (`fragmal_nutzung`, siehe oben) |
 | Bildschirmzeit-Widget | wann es zuletzt Zahlen geholt hat (`bildschirmzeit_geraet`); ohne Streifen, weil es keinen Verlauf gibt |
 | Body Check | bis a2 nichts (die App versprach, dass nichts das Handy verlässt). Seit a3 das Tagebuch, das jemand ausdrücklich teilt (`bodycheck_lesen`, siehe unten); ohne das „nicht geteilt“, und es zählt nicht mit. |
 
