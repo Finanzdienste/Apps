@@ -60,8 +60,9 @@ aber nur den letzten Stand.
 dahin hatte niemand das Spiel ab Version 5 mit Netz gespielt (die Karte zeigt
 dann „noch nie“ mit Erklärung). Um 07:58 kam der erste an, noch mit Version 6:
 „Spielstand 1705“, Heldin „Amy die Unbeugsame“ (einer der Vorschläge des
-Spiels), Kapitel 1, 3 Minuten. Damit war auch der Trigger live geprüft. Wem
-er gehört, war da noch offen.
+Spiels), Kapitel 1, 3 Minuten. Damit war auch der Trigger live geprüft. Tobi:
+*„Ja das war amy“* – seitdem steht dort „Amy“ (Eintrag in `saga_name` über
+die Abfrage nach den vier Zeichen, wie oben).
 
 Test: `tests/test-apps.mjs`, Abschnitt „Saga der Schildmaid (Meine Apps
 a11)“ (Spielzeit ab dem Abgleich davor, neue Saga, Kaputtes; im Browser
