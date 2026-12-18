@@ -56,9 +56,12 @@ aber nur den letzten Stand.
   Gefragt wird sie nicht – es sind Zeitpunkte und Fortschritt, wie bei Frag
   mal (a10).
 
-**Am 18.12.** lag noch kein einziger Spielstand auf dem Server: Bis dahin
-hatte niemand das Spiel ab Version 5 mit Netz gespielt. Die Karte zeigt dann
-„noch nie“ mit Erklärung.
+**Am 18.12.** lag beim Einbauen noch kein Spielstand auf dem Server – bis
+dahin hatte niemand das Spiel ab Version 5 mit Netz gespielt (die Karte zeigt
+dann „noch nie“ mit Erklärung). Um 07:58 kam der erste an, noch mit Version 6:
+„Spielstand 1705“, Heldin „Amy die Unbeugsame“ (einer der Vorschläge des
+Spiels), Kapitel 1, 3 Minuten. Damit war auch der Trigger live geprüft. Wem
+er gehört, war da noch offen.
 
 Test: `tests/test-apps.mjs`, Abschnitt „Saga der Schildmaid (Meine Apps
 a11)“ (Spielzeit ab dem Abgleich davor, neue Saga, Kaputtes; im Browser
