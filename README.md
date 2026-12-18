@@ -14,6 +14,31 @@ Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
 
+## Neue Fassung kommt von selbst (a12, 18.12.2026)
+
+> Tobi, 18.12.2026, kurz nach a11: *„Ich seh noch nichts in der Master
+> übersicht“*
+
+**Ursache:** Die installierte App blieb auf dem Handy im Speicher. Holte Tobi
+sie nur nach vorn, lud nichts neu, und der Browser sah nicht nach einer
+neuen Fassung. Und auch beim echten Neuöffnen kamen die Module noch aus dem
+alten Vorrat (der Worker liefert sie aus dem Vorrat); die neue Fassung stand
+erst beim übernächsten Öffnen da. So zeigte die App weiter a10, ohne die
+Saga-Karte.
+
+**Jetzt** (`js/app.js`, unten, wie Mahlzeit v23 im Repo Workout): beim
+Zurückkommen in die App und wenn das Netz wiederkommt sieht sie selbst nach
+einer neuen Fassung, höchstens alle zehn Minuten. Übernimmt ein neuer Worker,
+lädt die Seite einmal neu – nur nicht, während jemand das Passwort tippt.
+
+**Einmal noch von Hand:** Wer noch a10 oder a11 hat, hat diesen Code noch
+nicht. Dort die App einmal ganz schließen (aus den offenen Apps wegwischen)
+und zweimal öffnen; danach kommt jede Fassung von selbst.
+
+Test: `tests/test-apps.mjs`, am Ende („zurück in der App: die neue Fassung
+kommt von selbst“ auf einer Kopie mit eigenem Server; „beim Tippen des
+Passworts lädt nichts neu“). Gegen a11 rot.
+
 ## Saga der Schildmaid (a11, 18.12.2026)
 
 > Tobi, 18.12.2026: *„Ich will das Wikinger Spiel, also obs genutzt wird usw

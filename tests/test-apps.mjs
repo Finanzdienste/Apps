@@ -20,7 +20,8 @@
  *      von selbst nach.
  *   4. Zum ersten Öffnen ohne Netz: ein Satz, dass es Netz braucht.
  */
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, cpSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { ROOT } from './umgebung.mjs';
@@ -630,6 +631,45 @@ await p2.waitForSelector('#fehler:has-text("Netz")');
 check((await p2.locator('#fehler').textContent()) === 'Zum ersten Öffnen braucht die Übersicht Netz.', 'zum ersten Öffnen ohne Netz: ein Satz, dass es Netz braucht');
 modus = 'gut';
 await ctx2.close();
+
+// a12: Eine neue Fassung kommt von selbst. Tobi, 18.12.2026: „Ich seh noch nichts in der Master übersicht“ –
+// die installierte App blieb im Speicher und zeigte nach dem Zurückholen weiter a10, ohne die Saga-Karte.
+// Nachgestellt auf einer Kopie: geöffnet, dann liegt auf dem Server eine neue Fassung, dann kommt man zurück.
+{
+  const kopie = mkdtempSync(path.join(tmpdir(), 'meineapps-'));
+  for (const f of ['index.html', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'js', 'css']) {
+    if (existsSync(path.join(ORDNER, f))) cpSync(path.join(ORDNER, f), path.join(kopie, f), { recursive: true });
+  }
+  const P2 = PORT + 1;
+  const server2 = await starte(P2, 0, kopie);
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx3.route('https://vjyohppohmvhhxgwouti.supabase.co/**', (r) => r.abort());
+  const p3 = await ctx3.newPage();
+  p3.on('pageerror', (e) => fehler.push(String(e)));
+  await p3.goto(`http://127.0.0.1:${P2}/`);
+  await p3.evaluate(() => navigator.serviceWorker.ready);
+  await p3.reload();
+  await p3.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const fassungJetzt = () => p3.evaluate(async () => (await import('./js/app.js')).FASSUNG);
+  check(await fassungJetzt() === fassung, `Kopie läuft mit ${fassung}`);
+  const ersetze = (datei, alt, neu) => writeFileSync(path.join(kopie, datei), readFileSync(path.join(kopie, datei), 'utf8').replace(alt, neu));
+  ersetze('sw.js', `const VERSION = '${version}'`, "const VERSION = 'neu1'");
+  ersetze('js/app.js', `export const FASSUNG = '${fassung}'`, "export const FASSUNG = 'neu1'");
+  await p3.evaluate(() => { window.__nochDieAlte = true; document.dispatchEvent(new Event('visibilitychange')); });
+  const neuGeladen = await p3.waitForFunction(() => !window.__nochDieAlte, null, { timeout: 15000 }).then(() => true).catch(() => false);
+  check(neuGeladen && await fassungJetzt() === 'neu1', 'zurück in der App: die neue Fassung kommt von selbst, ohne zweimal öffnen');
+  // … aber nicht, während das Passwort getippt wird
+  ersetze('sw.js', "const VERSION = 'neu1'", "const VERSION = 'neu2'");
+  ersetze('js/app.js', "export const FASSUNG = 'neu1'", "export const FASSUNG = 'neu2'");
+  await p3.fill('#pass', 'halb getippt');
+  await p3.evaluate(async () => { window.__nochDieAlte = true; await (await navigator.serviceWorker.getRegistration()).update(); });
+  await p3.waitForFunction(() => caches.has('meineapps-neu2'), null, { timeout: 15000 }).catch(() => {});
+  await p3.waitForTimeout(1500);
+  check(await p3.evaluate(() => window.__nochDieAlte === true) && await p3.inputValue('#pass') === 'halb getippt', 'beim Tippen des Passworts lädt nichts neu');
+  await ctx3.close();
+  await new Promise((fertig) => { server2.closeAllConnections(); server2.close(() => fertig()); });
+  rmSync(kopie, { recursive: true, force: true });
+}
 
 check(!fehler.length, `keine Fehler in der Seite${fehler.length ? `: ${fehler.join(' | ')}` : ''}`);
 await browser.close();

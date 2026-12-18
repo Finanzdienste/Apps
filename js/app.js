@@ -19,7 +19,7 @@
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a11';
+export const FASSUNG = 'a12';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',
@@ -354,6 +354,34 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && veraltet()) holen();
 });
 
+/*
+ * Neue Fassung (a12). Tobi, 18.12.2026, nach a11 (Saga): „Ich seh noch nichts
+ * in der Master übersicht“. Die installierte App blieb im Speicher; holte er
+ * sie nur nach vorn, lud nichts neu, und der Browser sah nicht nach einer
+ * neuen Fassung. Und selbst wenn: Die Module kamen beim ersten Öffnen noch
+ * aus dem alten Vorrat, die neue Fassung erst beim übernächsten Öffnen.
+ * Jetzt wie in Mahlzeit (v23, Repo Workout): beim Zurückkommen und wenn das
+ * Netz wiederkommt selbst nachsehen, höchstens alle zehn Minuten; übernimmt
+ * ein neuer Worker (skipWaiting, clients.claim), lädt die Seite einmal neu –
+ * nur nicht, während jemand das Passwort tippt.
+ */
 if ('serviceWorker' in navigator) {
+  const warGesteuert = !!navigator.serviceWorker.controller;
+  let neuLaden = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!warGesteuert || neuLaden) return;
+    const pass = document.getElementById('pass');
+    if (pass && pass.value) return;
+    neuLaden = true;
+    location.reload();
+  });
   navigator.serviceWorker.register('./sw.js').catch(() => { /* ohne Worker eben ohne Vorrat */ });
+  let zuletztNachgesehen = -Infinity;
+  const nachNeuemSehen = () => {
+    if (performance.now() - zuletztNachgesehen < 10 * 60 * 1000) return;
+    zuletztNachgesehen = performance.now();
+    Promise.resolve().then(() => navigator.serviceWorker.getRegistration()).then((r) => r && r.update()).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') nachNeuemSehen(); });
+  window.addEventListener('online', nachNeuemSehen);
 }
