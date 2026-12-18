@@ -15,6 +15,14 @@
  * letzten 14 Tage jemand in dieser Stunde da war – der Streifen 0–24 Uhr –,
  * und die Besuche nach Tageszeit.
  *
+ * Seit a11 dasselbe für Saga der Schildmaid (`art = 'saga'`): Tobi, 18.12.2026:
+ * „Ich will das Wikinger Spiel, also obs genutzt wird usw auch in der Master
+ * Übersicht haben“. Dort ist ein Zeitpunkt ein Abgleich des Spielstands (beim
+ * Spielen alle 25 Sekunden, je zwei Minuten eine Zeile in saga_nutzung) mit
+ * der Spielzeit des Spielstands, Kapitel und Aufgabe. Ein Besuch sagt dann,
+ * wie lange gespielt wurde und wie weit es ging („31 Min. gespielt · Kapitel
+ * 2: Aufgabe 3 → 5“) statt der Fragen.
+ *
  * Reine Funktionen; tests/test-apps.mjs prüft sie in Node. Uhrzeiten und
  * Tage immer in Berlin.
  */
@@ -42,6 +50,17 @@ export function tageszeit(stunde) {
 const liste = (x) => (Array.isArray(x) ? x : []);
 const text = (x) => (x === null || x === undefined ? '' : String(x).trim());
 const mehrzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+const zahl = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
+const mal = (n) => (n === 1 ? 'einmal' : `${n}-mal`);
+/** „1 Std. 5 Min.“, „12 Min.“, „unter 1 Min.“ – wie dauer() in modell.js. */
+export function spielDauer(sekunden) {
+  const min = Math.round(sekunden / 60);
+  if (min < 1) return 'unter 1 Min.';
+  const std = Math.floor(min / 60);
+  const rest = min % 60;
+  if (!std) return `${min} Min.`;
+  return rest ? `${std} Std. ${rest} Min.` : `${std} Std.`;
+}
 const kurz = (tag) => {
   const [, m, d] = tag.split('-');
   return `${Number(d)}.${Number(m)}.`;
@@ -52,7 +71,11 @@ export function werVon(z) {
   return text(z && z.wer) || (z && z.konto ? `Konto ${z.konto}` : 'ohne Konto');
 }
 
-/** Zeilen aus fragmal_zeiten → sortierte Zeitpunkte { ms, tag, uhr, stunde, frage }. */
+/**
+ * Zeilen aus fragmal_zeiten oder saga_zeiten → sortierte Zeitpunkte
+ * { ms, tag, uhr, stunde, frage, spielzeit, ch, qi } (die letzten drei nur bei
+ * Saga, sonst null).
+ */
 export function zeitpunkte(zeilen) {
   return liste(zeilen)
     .map((z) => {
@@ -60,35 +83,66 @@ export function zeitpunkte(zeilen) {
       if (!Number.isFinite(ms)) return null;
       const d = new Date(ms);
       const uhr = UHR.format(d);
-      return { ms, tag: TAG.format(d), uhr, stunde: Number(uhr.slice(0, 2)), frage: z.art === 'frage' };
+      return {
+        ms, tag: TAG.format(d), uhr, stunde: Number(uhr.slice(0, 2)), frage: z.art === 'frage',
+        spielzeit: zahl(z.spielzeit), ch: zahl(z.ch), qi: zahl(z.qi),
+      };
     })
     .filter(Boolean)
     .sort((a, b) => a.ms - b.ms);
 }
 
-/** Zeitpunkte → Besuche { tag, von, bis, stunde, fragen }. */
+/**
+ * Zeitpunkte → Besuche { tag, von, bis, stunde, fragen, sekunden, start, ende }.
+ *
+ * Saga: `sekunden` ist die gespielte Zeit – um wie viel die Spielzeit des
+ * Spielstands seit dem Zeitpunkt davor gewachsen ist. Fällt sie (eine neue
+ * Saga beginnt bei 0), zählt der neue Wert. Vor dem ersten Zeitpunkt ist
+ * nichts bekannt; der erste Besuch zählt erst ab da. `start` und `ende` sind
+ * Kapitel und Aufgabe vor und nach dem Besuch ({ ch, qi } oder null).
+ */
 export function besuche(punkte) {
   const out = [];
   let bisMs = 0;
+  let vorher = null;
   for (const p of punkte) {
-    const b = out.at(-1);
-    if (b && b.tag === p.tag && p.ms - bisMs < PAUSE_MIN * 60000) {
-      b.bis = p.uhr;
-      if (p.frage) b.fragen++;
-    } else {
-      out.push({ tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: p.frage ? 1 : 0 });
+    let b = out.at(-1);
+    if (!(b && b.tag === p.tag && p.ms - bisMs < PAUSE_MIN * 60000)) {
+      const start = vorher && vorher.ch !== null ? { ch: vorher.ch, qi: vorher.qi } : (p.ch !== null ? { ch: p.ch, qi: p.qi } : null);
+      b = { tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: 0, sekunden: 0, start, ende: start };
+      out.push(b);
     }
+    b.bis = p.uhr;
+    if (p.frage) b.fragen++;
+    if (p.spielzeit !== null && vorher && vorher.spielzeit !== null) {
+      b.sekunden += p.spielzeit >= vorher.spielzeit ? p.spielzeit - vorher.spielzeit : p.spielzeit;
+    }
+    if (p.ch !== null) b.ende = { ch: p.ch, qi: p.qi };
     bisMs = p.ms;
+    vorher = p;
   }
   return out;
 }
 
-/** „12:54–13:20“ und „2 Fragen“ oder „nur geöffnet“. */
-export function besuchText(b) {
-  return {
-    zeit: b.von === b.bis ? b.von : `${b.von}–${b.bis}`,
-    text: b.fragen ? mehrzahl(b.fragen, 'Frage', 'Fragen') : 'nur geöffnet',
-  };
+/** Saga: „Kapitel 2: Aufgabe 3 → 5“, „Kapitel 1 → 2“ oder nichts. */
+export function weiterText(start, ende) {
+  if (!start || !ende || ende.ch === null) return '';
+  if (ende.ch !== start.ch) return `Kapitel ${start.ch} → ${ende.ch}`;
+  if (ende.qi !== null && start.qi !== null && ende.qi !== start.qi) return `Kapitel ${ende.ch}: Aufgabe ${start.qi + 1} → ${ende.qi + 1}`;
+  return '';
+}
+
+/**
+ * „12:54–13:20“ und „2 Fragen“ oder „nur geöffnet“ – bei Saga
+ * „31 Min. gespielt · Kapitel 2: Aufgabe 3 → 5“.
+ */
+export function besuchText(b, art = 'fragmal') {
+  const zeit = b.von === b.bis ? b.von : `${b.von}–${b.bis}`;
+  if (art === 'saga') {
+    const weiter = weiterText(b.start, b.ende);
+    return { zeit, text: `${spielDauer(b.sekunden)} gespielt${weiter ? ` · ${weiter}` : ''}` };
+  }
+  return { zeit, text: b.fragen ? mehrzahl(b.fragen, 'Frage', 'Fragen') : 'nur geöffnet' };
 }
 
 /**
@@ -98,7 +152,8 @@ export function besuchText(b) {
  * `ab` ist der erste Tag des Fensters (14 Tage); stunden und Überblick zählen
  * nur darin, die Tage reichen so weit zurück, wie der Server schickt.
  */
-export function uhrzeiten(zeilen, heute, ab) {
+export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
+  const saga = art === 'saga';
   const nachWer = new Map();
   liste(zeilen).forEach((z) => {
     const wer = werVon(z);
@@ -121,7 +176,10 @@ export function uhrzeiten(zeilen, heute, ab) {
     if (imFenster.length) {
       const tage = new Set(imFenster.map((b) => b.tag)).size;
       const fragen = imFenster.reduce((s, b) => s + b.fragen, 0);
-      ueberblick.push(`In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}, ${fragen ? mehrzahl(fragen, 'Frage', 'Fragen') : 'keine Frage'}`);
+      const sekunden = imFenster.reduce((s, b) => s + b.sekunden, 0);
+      ueberblick.push(saga
+        ? `In 14 Tagen: ${mal(imFenster.length)} gespielt an ${mehrzahl(tage, 'Tag', 'Tagen')}, zusammen ${spielDauer(sekunden)}`
+        : `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}, ${fragen ? mehrzahl(fragen, 'Frage', 'Fragen') : 'keine Frage'}`);
       const zaehler = new Map();
       imFenster.forEach((b) => zaehler.set(tageszeit(b.stunde), (zaehler.get(tageszeit(b.stunde)) || 0) + 1));
       const reihe = TAGESZEITEN.map(([name]) => name);
@@ -133,15 +191,19 @@ export function uhrzeiten(zeilen, heute, ab) {
     for (const b of alle) {
       let t = tage.at(-1);
       if (!t || t.tag !== b.tag) {
-        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0 };
+        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0, sekunden: 0 };
         tage.push(t);
       }
-      t.besuche.push(besuchText(b));
+      t.besuche.push(besuchText(b, art));
       t.fragen += b.fragen;
+      t.sekunden += b.sekunden;
     }
     tage.forEach((t) => {
-      t.summe = `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.fragen ? mehrzahl(t.fragen, 'Frage', 'Fragen') : 'nur geöffnet'}`;
+      t.summe = saga
+        ? `${mal(t.besuche.length)} gespielt · ${spielDauer(t.sekunden)}`
+        : `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.fragen ? mehrzahl(t.fragen, 'Frage', 'Fragen') : 'nur geöffnet'}`;
       delete t.fragen;
+      delete t.sekunden;
     });
     return { wer, zuletzt: { tag: letzter.tag, uhr: letzter.uhr }, ueberblick, stunden, tage: tage.reverse() };
   }).filter(Boolean)

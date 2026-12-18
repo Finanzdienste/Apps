@@ -221,8 +221,8 @@ const reihe = apps.map((a) => a.id);
 check(reihe.indexOf('schilddruese') > reihe.indexOf('fragmal') && reihe.indexOf('workout') < reihe.indexOf('bewerbungszentrale'), `Reihenfolge: zuletzt benutzt zuerst, nie danach (${reihe.join(', ')})`);
 
 const zf = M.zusammenfassung(apps, H);
-check(zf.satz === 'In den letzten 7 Tagen benutzt: 6 von 8 Apps.', `Zusammenfassung: ${zf.satz}`);
-check(zf.still === `Still: Frag mal (seit ${M.datumKurz(vor(13))}), Schilddrüse (noch nie).`, `Still: ${zf.still}`);
+check(zf.satz === 'In den letzten 7 Tagen benutzt: 6 von 9 Apps.', `Zusammenfassung: ${zf.satz}`);
+check(zf.still === `Still: Frag mal (seit ${M.datumKurz(vor(13))}), Schilddrüse (noch nie), Saga der Schildmaid (noch nie).`, `Still: ${zf.still}`);
 check([0, 1, 2, 3, 7, 8].map((n) => M.stufe(vor(n), H)).join() === 'frisch,frisch,frisch,mittel,mittel,alt', 'Ampel: grün bis 2 Tage, gelb bis 7, dann rot');
 check(M.wann(vor(1), H) === 'gestern' && M.wann(vor(3), H) === 'vor 3 Tagen', 'gestern, vor 3 Tagen');
 check(M.dauer(3900) === '1 Std. 5 Min.' && M.dauer(600) === '10 Min.' && M.dauer(20) === 'unter 1 Min.' && M.dauer(7200) === '2 Std.', 'Dauer wie das Widget');
@@ -238,7 +238,7 @@ const amy = bc.leute.find((p) => p.name === 'Amy');
 check(!bc.misstNichts && bc.stufe === 'frisch' && bc.wann === 'heute', 'Body Check mit geteiltem Tagebuch: heute, grün');
 check(amy && amy.tage === 3, `Amy an 3 der 14 Tage (Einträge heute und gestern, Tageswert vor 2; ein Tag nur mit 0 Gläsern und ein Tag in der Zukunft zählen nicht) – ${amy && amy.tage}`);
 check(amy.notiz[0] === '5 Einträge in 14 Tagen' && /^aktualisiert heute um \d\d:\d\d$/.test(amy.notiz[1]), `Amy: Einträge und wann aktualisiert (${amy.notiz.join(' · ')})`);
-check(M.zusammenfassung(mitBc, H).satz === 'In den letzten 7 Tagen benutzt: 7 von 9 Apps.', 'geteilt zählt Body Check mit: 7 von 9');
+check(M.zusammenfassung(mitBc, H).satz === 'In den letzten 7 Tagen benutzt: 7 von 10 Apps.', 'geteilt zählt Body Check mit: 7 von 10');
 const tb = bc.tagebuecher[0];
 check(tb.tage.map((t) => t.tag).join() === [vor(-1), vor(0), vor(1), vor(2), vor(20)].join(), 'die Tage, neuester zuerst');
 const heuteTag = tb.tage.find((t) => t.tag === H);
@@ -347,6 +347,67 @@ check(/'fragmal_zeiten', coalesce\(\(\s*select jsonb_agg\(jsonb_build_object\('k
   'apps_uebersicht schickt fragmal_zeiten und die Namen aus fragmal_name');
 check(!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(sql), 'im SQL keine Nutzer-ID');
 
+// --- Ohne Browser: Saga der Schildmaid (Meine Apps a11)
+// Tobi, 18.12.2026: „Ich will das Wikinger Spiel, also obs genutzt wird usw auch in der Master Übersicht haben“.
+// Das Spiel gleicht beim Spielen alle 25 Sekunden seinen Spielstand ab; ein Trigger merkt sich je zwei Minuten
+// Uhrzeit, Spielzeit, Kapitel und Aufgabe (saga_nutzung). apps_uebersicht schickt saga und saga_zeiten.
+/** saga_zeiten, wie apps_uebersicht sie schickt (UTC; H liegt in der Winterzeit, Berlin = UTC + 1). */
+function sagaZeiten(heute) {
+  const v = (n) => vor(n, heute);
+  const z = (tag, uhr, spielzeit, ch, qi, wer = 'Amy') => ({ wer, zeit: `${tag}T${uhr}:00+00:00`, spielzeit, ch, qi });
+  return [
+    z(v(20), '10:00', 480, 1, 0), // älter als 14 Tage, der erste Zeitpunkt: davor ist nichts bekannt
+    z(v(1), '19:00', 500, 1, 5), z(v(1), '19:20', 1700, 2, 0), // Berlin 20:00–20:20 · 20 Min. · Kapitel 1 → 2
+    z(v(0), '17:00', 1760, 2, 0), z(v(0), '17:10', 2300, 2, 1), z(v(0), '17:14', 2540, 2, 2), // 18:00–18:14 · 14 Min.
+    z(v(3), '08:00', 30, 1, 0, 'Spielstand 9C1D'), z(v(3), '08:05', 330, 1, 1, 'Spielstand 9C1D'),
+  ];
+}
+const sagaStaende = (heute) => [
+  { wer: 'Amy', held: 'Amy', erstellt: `${vor(20, heute)}T10:00:00Z`, geaendert: `${heute}T17:14:00Z`, fassung: 7, ch: 2, qi: 2, ruhm: 120, done: false, spielzeit: 2540.4 },
+  { wer: 'Spielstand 9C1D', held: '<img src=x onerror="__boese6=1">Freya', erstellt: `${vor(3, heute)}T08:00:00Z`, geaendert: `${vor(3, heute)}T08:05:00Z`, fassung: 6, ch: 1, qi: 1, ruhm: 5, done: false, spielzeit: 330 },
+];
+const sz = U.uhrzeiten(sagaZeiten(H), H, fzAb, 'saga');
+check(sz.map((u) => u.wer).join() === 'Amy,Spielstand 9C1D', `Saga: je Spielstand, zuletzt gespielt zuerst (${sz.map((u) => u.wer).join()})`);
+const sa = sz[0];
+check(sa.ueberblick.join(' | ') === 'Zuletzt heute um 18:14 | In 14 Tagen: 2-mal gespielt an 2 Tagen, zusammen 34 Min. | Nach Tageszeit: abends 2',
+  `Saga: Überblick mit Spielzeit statt Fragen (${sa.ueberblick.join(' | ')})`);
+check(sa.stunden[18] === 1 && sa.stunden[20] === 1 && sa.stunden.reduce((a, b) => a + b, 0) === 2, `Saga: der Streifen 0–24 Uhr (${sa.stunden.join('')})`);
+const saTexte = sa.tage.map((t) => `${t.summe} – ${t.besuche.map((b) => `${b.zeit} ${b.text}`).join(' | ')}`);
+check(saTexte.join(' // ') === [
+  'einmal gespielt · 14 Min. – 18:00–18:14 14 Min. gespielt · Kapitel 2: Aufgabe 1 → 3',
+  'einmal gespielt · 20 Min. – 20:00–20:20 20 Min. gespielt · Kapitel 1 → 2',
+  'einmal gespielt · unter 1 Min. – 11:00 unter 1 Min. gespielt',
+].join(' // '), `Saga: je Tag, wie lange und wie weit – gezählt ab dem Abgleich davor (${saTexte.join(' // ')})`);
+check(sz[1].tage[0].besuche[0].text === '5 Min. gespielt · Kapitel 1: Aufgabe 1 → 2', `Saga: der erste Abgleich zählt erst ab da (${sz[1].tage[0].besuche[0].text})`);
+const neueSaga = U.besuche(U.zeitpunkte([{ zeit: `${H}T10:00:00Z`, spielzeit: 3000, ch: 3, qi: 1 }, { zeit: `${H}T10:05:00Z`, spielzeit: 120, ch: 1, qi: 0 }]));
+check(neueSaga.length === 1 && neueSaga[0].sekunden === 120 && U.besuchText(neueSaga[0], 'saga').text === '2 Min. gespielt · Kapitel 3 → 1',
+  'Saga: eine neu begonnene Saga zählt ab 0, nicht rückwärts');
+check(U.uhrzeiten([{ wer: 'Amy', zeit: `${H}T10:00:00Z`, spielzeit: 'kaputt', ch: null }], H, fzAb, 'saga')[0].tage[0].besuche[0].text === 'unter 1 Min. gespielt', 'Saga: kaputte Zahlen brechen nichts');
+check(U.besuchText({ von: '10:00', bis: '10:00', fragen: 1, sekunden: 0 }).text === '1 Frage', 'Frag mal bleibt bei Fragen');
+
+const mitSaga = M.auswerten({ ...benannt(H), saga: sagaStaende(H), saga_zeiten: sagaZeiten(H) }, H);
+const sg = mitSaga.find((a) => a.id === 'saga');
+const amySg = sg.leute.find((p) => p.name === 'Amy');
+check(sg.zuletzt === H && sg.stufe === 'frisch' && amySg && amySg.tage === 2, `Saga: heute gespielt, Amy an 2 von 14 Tagen (${amySg && amySg.tage})`);
+check(amySg.notiz.join(' · ') === 'zuletzt um 18:14 · Kapitel 2 von 5 (Jugend), Aufgabe 3 · 42 Min. gespielt · Version 7', `Saga: in der Zeile, wie weit (${amySg.notiz.join(' · ')})`);
+const andererSg = sg.leute.find((p) => p.name === 'Spielstand 9C1D');
+check(andererSg && andererSg.notiz.includes('Heldin „<img src=x onerror="__boese6=1">Freya“'), 'Saga: ohne Namen „Spielstand 9C1D“, mit dem Namen der Heldin');
+check(M.sagaStand({ done: true, ch: 5, qi: 3, spielzeit: 7200 }).join(' · ') === 'Saga vollendet · 2 Std. gespielt' && M.sagaStand(null).length === 0
+  && M.sagaStand({ ch: 'x', qi: -1, spielzeit: 'y', fassung: '' }).length === 0, 'Saga: vollendet, und Kaputtes zeigt nichts');
+check(sg.uhrBuecher.length === 2 && M.auswerten({ heute: H }, H).find((a) => a.id === 'saga').uhrBuecher.length === 0, 'Saga: je Spielstand ein aufklappbarer Verlauf, ohne Zeiten keiner');
+const leerSaga = M.auswerten({ heute: H }, H).find((a) => a.id === 'saga');
+check(leerSaga.stufe === 'nie' && leerSaga.wann === 'noch nie' && leerSaga.leer.startsWith('Noch auf keinem Gerät gespielt'), 'Saga ohne Spielstand: „noch nie“, mit Erklärung');
+check(M.APPS.find((a) => a.id === 'saga').pfad === '../Saga/', 'Saga: „Öffnen“ führt ins Spiel');
+check(/'saga', coalesce\(\(\s*select jsonb_agg\(jsonb_build_object\('wer', apps_wer\('saga', encode\(s\.code_hash, 'hex'\)\)/.test(sql)
+  && /'saga_zeiten', coalesce\(\(/.test(sql) && /from saga_nutzung n where n\.zeit >= ab/.test(sql)
+  && /create table if not exists saga_nutzung/.test(sql) && /create table if not exists saga_name/.test(sql)
+  && /create trigger saga_nutzung after insert or update on saga_spielstaende/.test(sql)
+  && /when app = 'saga' then coalesce\(\(select n\.name from saga_name n/.test(sql),
+  'apps_uebersicht schickt saga und saga_zeiten, ein Trigger merkt sich die Zeiten, Namen aus saga_name');
+const sagaTrigger = sql.slice(sql.indexOf('create or replace function saga_nutzung_merken'), sql.indexOf('create trigger saga_nutzung'));
+check(/exception when others then/.test(sagaTrigger) && /return null;/.test(sagaTrigger), 'der Trigger fängt jeden eigenen Fehler ab – das Speichern im Spiel geht immer durch');
+check(!/[0-9a-f]{64}/i.test(sql) && !/'[A-HJ-NP-Z2-9]{12}'/.test(sql), 'im SQL kein Spiel-Code und kein Hash');
+
 // --- Im Browser
 const PORT = 8146;
 const BASIS = `http://127.0.0.1:${PORT}`;
@@ -388,6 +449,7 @@ async function kontext() {
     }
     const antwort = modusFz ? benannt(heute) : zahlen(heute);
     if (modusFz) antwort.fragmal_zeiten.forEach((z) => { if (z.konto === 3) z.wer = '<img src=x onerror="window.__boese5=1">Lea'; });
+    if (modusFz) Object.assign(antwort, { saga: sagaStaende(heute), saga_zeiten: sagaZeiten(heute) });
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(antwort) });
   });
   return ctx;
@@ -415,7 +477,7 @@ await page.fill('#pass', 'geheim');
 await page.click('#anmelden button');
 await page.waitForSelector('article.app[data-app="workout"]');
 const karten = await page.locator('article.app').evaluateAll((els) => els.map((e) => e.dataset.app));
-check(karten.length === 9 && karten[0] === 'workout' && karten[8] === 'schilddruese', `je App eine Karte, zuletzt benutzt zuerst (${karten.join(', ')})`);
+check(karten.length === 10 && karten[0] === 'workout' && karten[8] === 'schilddruese' && karten[9] === 'saga', `je App eine Karte, zuletzt benutzt zuerst (${karten.join(', ')})`);
 const anfrage = aufrufe.filter((a) => a.url.endsWith('/rest/v1/rpc/apps_uebersicht')).pop();
 const anfrageBc = aufrufe.filter((a) => a.url.endsWith('/rest/v1/rpc/bodycheck_lesen')).pop();
 check(anfrage && anfrage.kopf.apikey && !anfrage.kopf.authorization, 'ein Aufruf an apps_uebersicht, nur mit apikey');
@@ -433,7 +495,7 @@ check(await page.evaluate(() => !window.__boese3) && mzText.includes('<img src=x
 check(await mzKarte.locator('details.aeltere summary').textContent() === 'Ältere Tage (1)', 'Mahlzeit: ältere Tage zugeklappt darunter');
 check(mzText.includes(`Blutdruck am ${M.datumKurz(heute)}: 131/82 um 07:20 · Puls 68 · 2 Messungen`) && mzText.includes('Blutdruck 138/86 um 07:45'), 'aufgeklappt: der Blutdruck im Überblick und je Tag');
 check(!/(zu hoch|zu niedrig|gut|schlecht|erhöht|normal)/i.test(mzText), 'die Werte werden nicht bewertet');
-check(await page.locator('.satz').textContent() === 'In den letzten 7 Tagen benutzt: 7 von 9 Apps.', 'oben der Satz, wie viele benutzt werden');
+check(await page.locator('.satz').textContent() === 'In den letzten 7 Tagen benutzt: 7 von 10 Apps.', 'oben der Satz, wie viele benutzt werden');
 const workout = page.locator('article[data-app="workout"]');
 check(await workout.locator('.pille').textContent() === 'heute' && await workout.evaluate((e) => e.classList.contains('stufe-frisch')), 'Workout: Pille „heute“, grün');
 check((await workout.locator('.leute li').first().textContent()).includes('Tobi') && (await workout.locator('.leute li').first().textContent()).includes('an 5 von 14 Tagen'), 'Workout: Tobi an 5 von 14 Tagen');
@@ -483,6 +545,21 @@ check(fmErwartet.ueberblick.every((z) => fmText.includes(z)) && fmText.includes(
 check(await fmDetails.locator('.stunden i').count() === 24 && await fmDetails.locator('.stunden i.an').count() === fmErwartet.stunden.filter((n) => n).length, 'aufgeklappt: 24 Kästchen, je Stunde eins');
 check(await fmDetails.locator('details.aeltere summary').textContent() === 'Ältere Tage (1)', 'ältere Tage zugeklappt darunter');
 check(await page.evaluate(() => !window.__boese5) && (await fmKarte.innerText()).includes('<img src=x'), 'Namen stehen als Text da, nicht als HTML');
+
+// Saga (a11): wie weit in der Zeile, die Spielzeiten zugeklappt darunter
+const sgKarte = page.locator('article[data-app="saga"]');
+const sgErwartet = U.uhrzeiten(sagaZeiten(heute), heute, M.letzteTage(heute)[0], 'saga')[0];
+const sgZeile = await sgKarte.locator('.leute li').first().textContent();
+check(sgZeile.includes('Amy') && sgZeile.includes(`zuletzt um ${sgErwartet.zuletzt.uhr}`) && sgZeile.includes('Kapitel 2 von 5 (Jugend), Aufgabe 3') && sgZeile.includes('42 Min. gespielt'),
+  `Saga: Amy mit Uhrzeit und wie weit (${sgZeile.replace(/\s+/g, ' ').trim()})`);
+check(await sgKarte.locator('details.uhrzeiten > summary').first().textContent() === 'Spielzeiten von Amy'
+  && !(await sgKarte.locator('details.uhrzeiten').first().evaluate((d) => d.open)), 'Saga: „Spielzeiten von Amy“, zugeklappt');
+await sgKarte.locator('details.uhrzeiten > summary').first().click();
+const sgText = await sgKarte.locator('details.uhrzeiten').first().innerText();
+check(sgErwartet.ueberblick.every((z) => sgText.includes(z)) && sgText.includes(sgErwartet.tage[0].besuche[0].text) && sgText.includes('Kapitel 1 → 2'),
+  'Saga aufgeklappt: Überblick, und je Besuch, wie lange und wie weit');
+check(await sgKarte.locator('a[href="../Saga/"]').count() === 1, 'Saga: „Öffnen“ führt ins Spiel');
+check(await page.evaluate(() => !window.__boese6) && (await sgKarte.innerText()).includes('<img src=x'), 'Saga: der Name der Heldin steht als Text da, nicht als HTML');
 check(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'mit den Uhrzeiten kein Wischen zur Seite');
 modusFz = false;
 await page.click('#neu');
@@ -493,7 +570,7 @@ await page.evaluate(() => navigator.serviceWorker.ready);
 const vorher = zaehle('apps_uebersicht');
 verzoegern = 1500;
 await page.reload({ waitUntil: 'domcontentloaded' });
-const sofort = await page.waitForFunction(() => document.querySelectorAll('article.app').length === 9
+const sofort = await page.waitForFunction(() => document.querySelectorAll('article.app').length === 10
   && document.querySelector('#stand').textContent.includes('lädt'), null, { timeout: 1000 }).then(() => true).catch(() => false);
 for (let i = 0; i < 20 && zaehle('apps_uebersicht') === vorher; i++) await new Promise((r) => setTimeout(r, 50));
 check(sofort && zaehle('apps_uebersicht') === vorher + 1, 'neu geöffnet: der letzte Stand steht sofort da, während der Server noch antwortet');
@@ -508,7 +585,7 @@ await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForSelector('#stand.warn');
 const ohne = await page.locator('#stand').textContent();
 check(ohne.startsWith('Ohne Netz – Stand von heute ') && ohne.includes('sobald Netz da ist'), `ohne Netz: die Seite geht auf, mit dem letzten Stand (${ohne})`);
-check(await page.locator('article.app').count() === 9, 'ohne Netz: alle Karten da');
+check(await page.locator('article.app').count() === 10, 'ohne Netz: alle Karten da');
 check(await page.locator('article[data-app="bodycheck"] details.tagebuch').count() === 1, 'ohne Netz: das Tagebuch auch');
 check(await page.locator('article[data-app="mahlzeit"] details.tagebuch').count() === 1, 'ohne Netz: Uwes Werte auch');
 const vorOnline = zaehle('apps_uebersicht');

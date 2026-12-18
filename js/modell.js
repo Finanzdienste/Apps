@@ -12,7 +12,7 @@
 
 import { tagebuchTage, standardMittel } from './tagebuch.js';
 import { werteTage, werteUeberblick } from './werte.js';
-import { uhrzeiten, werVon } from './uhrzeiten.js';
+import { uhrzeiten, werVon, spielDauer } from './uhrzeiten.js';
 
 /** So viele Tage zeigt der Streifen je App. */
 export const TAGE = 14;
@@ -53,6 +53,11 @@ export const APPS = [
   {
     id: 'fragmal', name: 'Frag mal', pfad: '../Amy/', farbe: '#c2477a',
     quelle: 'Anmeldungen, Uhrzeiten (geöffnet und gefragt, seit 17.12.2026) und Antworten (aus den Kosten)',
+  },
+  {
+    id: 'saga', name: 'Saga der Schildmaid', pfad: '../Saga/', farbe: '#a33b2b',
+    quelle: 'Spielstand-Abgleich des Spiels (wie weit; wann und wie lange gespielt, seit 18.12.2026)',
+    leer: 'Noch auf keinem Gerät gespielt. Sobald das Spiel ab Version 5 mit Netz läuft, steht hier, wann und wie weit.',
   },
   {
     id: 'widget', name: 'Bildschirmzeit-Widget', pfad: null, farbe: '#455a64',
@@ -170,6 +175,31 @@ export function wetteZeile(wer, w, heute) {
   const tagNr = Math.min(WETTE_TAGE, Math.round((Date.parse(heute) - Date.parse(start)) / 864e5) + 1);
   const zuletzt = ok.length ? ` (zuletzt ${datumKurz(ok.at(-1))})` : '';
   return `💶 Wette mit ${wer}: Tag ${tagNr} von ${WETTE_TAGE} · ${mehrzahl(ok.length, 'Tag', 'Tage')} geschafft${zuletzt} – bisher ${zurueck} € an ihn zurück.`;
+}
+
+/*
+ * Saga der Schildmaid (a11): die Kapitel wie in js/quests.js im Repo Saga.
+ * Kapitel zählen ab 1, Aufgaben (qi) ab 0.
+ */
+export const SAGA_KAPITEL = { 1: 'Kindheit', 2: 'Jugend', 3: 'Die junge Kriegerin', 4: 'Die Schildmaid', 5: 'Die Legende' };
+
+/** „Kapitel 2 von 5 (Jugend), Aufgabe 3“ · „1 Std. 5 Min. gespielt“ · „Heldin „Amy““ · „Version 6“. */
+export function sagaStand(z) {
+  if (!z || typeof z !== 'object') return [];
+  const out = [];
+  const ch = Number(z.ch);
+  const qi = Number(z.qi);
+  if (z.done === true) out.push('Saga vollendet');
+  else if (Number.isInteger(ch) && ch >= 1) {
+    const titel = SAGA_KAPITEL[ch];
+    out.push(`Kapitel ${ch} von 5${titel ? ` (${titel})` : ''}${Number.isInteger(qi) && qi >= 0 ? `, Aufgabe ${qi + 1}` : ''}`);
+  }
+  const s = Number(z.spielzeit);
+  if (Number.isFinite(s) && s > 0) out.push(`${spielDauer(s)} gespielt`);
+  const held = text(z.held).slice(0, 40);
+  if (held && held !== text(z.wer)) out.push(`Heldin „${held}“`);
+  if (Number.isInteger(Number(z.fassung)) && Number(z.fassung) > 0) out.push(`Version ${Number(z.fassung)}`);
+  return out;
 }
 
 /**
@@ -312,6 +342,21 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
     u.tage.forEach((t) => merke(p, t.tag));
     if (p) p.notiz.unshift(`zuletzt ${u.zuletzt.tag === heute ? '' : `am ${datumKurz(u.zuletzt.tag)} `}um ${u.zuletzt.uhr}`);
   });
+  // Saga (a11): je Spielstand, wie weit (saga), und wann gespielt wurde
+  // (saga_zeiten) – aufklappbar wie die Uhrzeiten in Frag mal.
+  liste(d.saga).forEach((z) => {
+    const p = person('saga', text(z.wer));
+    merke(p, tagAus(z.geaendert));
+    if (p) p.notiz.push(...sagaStand(z));
+  });
+  const sg = apps.get('saga');
+  sg.uhrBuecher = uhrzeiten(d.saga_zeiten, heute, ab, 'saga');
+  sg.uhrBuecher.forEach((u) => {
+    const p = person('saga', u.wer);
+    u.tage.forEach((t) => merke(p, t.tag));
+    if (p) p.notiz.unshift(`zuletzt ${u.zuletzt.tag === heute ? '' : `am ${datumKurz(u.zuletzt.tag)} `}um ${u.zuletzt.uhr}`);
+  });
+
   if (kiBox.zuletzt) {
     apps.get('boxenstopp').zeilen.push(kiBox.n
       ? `KI: ${mehrzahl(kiBox.n, 'Anfrage', 'Anfragen')} in ${TAGE} Tagen, zuletzt ${wann(kiBox.zuletzt, heute)}`

@@ -14,6 +14,58 @@ Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
 
+## Saga der Schildmaid (a11, 18.12.2026)
+
+> Tobi, 18.12.2026: *„Ich will das Wikinger Spiel, also obs genutzt wird usw
+> auch in der Master Übersicht haben“*
+
+**Vorher** fehlte das Spiel (https://finanzdienste.github.io/Saga/, Repo
+Finanzdienste/Saga) in der Übersicht ganz.
+
+**Was das Spiel schon schickt:** Seit Version 5 gleicht es seinen Spielstand
+über `saga_speichern` mit Supabase ab (`saga_spielstaende`, im Repo Saga
+`supabase/saga_spielstaende.sql`): beim Spielen alle 25 Sekunden, beim
+Pausieren und nach jeder Aufgabe. Ein Code verbindet die Geräte einer
+Spielerin, darum ist ein Code eine Person, nicht ein Gerät. Die Tabelle kennt
+aber nur den letzten Stand.
+
+**Jetzt:**
+- Ein Trigger auf `saga_spielstaende` merkt sich je Spielstand und zwei
+  Minuten eine Zeile in `saga_nutzung`: Uhrzeit, Spielzeit (`stats.time`),
+  Kapitel, Aufgabe – mehr nicht. Er fängt jeden eigenen Fehler ab, damit das
+  Speichern im Spiel immer durchgeht. Älter als 120 Tage fällt weg.
+- `apps_uebersicht` schickt `saga` (je Spielstand: wie weit, Spielzeit,
+  Version, Name der Heldin – nicht der ganze Stand) und `saga_zeiten`.
+- Die Karte **Saga der Schildmaid**: in der Zeile „zuletzt um 18:14 ·
+  Kapitel 2 von 5 (Jugend), Aufgabe 3 · 42 Min. gespielt · Version 7“;
+  zugeklappt „Spielzeiten von Amy“ wie die Uhrzeiten in Frag mal, nur mit
+  „In 14 Tagen: 2-mal gespielt an 2 Tagen, zusammen 34 Min.“ und je Besuch
+  „18:00–18:14 · 14 Min. gespielt · Kapitel 2: Aufgabe 1 → 3“
+  (`uhrzeiten(…, 'saga')` in `js/uhrzeiten.js`, `sagaStand()` in
+  `js/modell.js`).
+- **Gespielte Zeit** eines Besuchs: um wie viel die Spielzeit des Spielstands
+  seit dem Abgleich davor gewachsen ist – so zählt auch, was ohne Netz
+  gespielt und später abgeglichen wurde. Eine neu begonnene Saga zählt ab 0.
+  Vor dem allerersten Abgleich ist nichts bekannt.
+- **Namen:** ohne Eintrag heißt ein Spielstand „Spielstand 3F2A“ (die ersten
+  vier Zeichen der Prüfsumme des Codes, nie der Code). Wem er gehört, steht
+  in `saga_name` – eingetragen über eine Abfrage nach diesen vier Zeichen
+  (`tools/apps-uebersicht.sql`), Codes und Prüfsummen nie im Repo.
+- **Amy weiß es:** Saga Version 7 schreibt im Fenster „Auf allen Geräten
+  spielen“: „Tobi sieht in seiner Übersicht, wann und wie weit gespielt wird.“
+  Gefragt wird sie nicht – es sind Zeitpunkte und Fortschritt, wie bei Frag
+  mal (a10).
+
+**Am 18.12.** lag noch kein einziger Spielstand auf dem Server: Bis dahin
+hatte niemand das Spiel ab Version 5 mit Netz gespielt. Die Karte zeigt dann
+„noch nie“ mit Erklärung.
+
+Test: `tests/test-apps.mjs`, Abschnitt „Saga der Schildmaid (Meine Apps
+a11)“ (Spielzeit ab dem Abgleich davor, neue Saga, Kaputtes; im Browser
+Zeile, zugeklappte Spielzeiten, Name der Heldin als Text). Das SQL ist am
+18.12. eingespielt (Migration `meine_apps_a11_saga`), die Funktionen stimmen
+mit der Datei überein.
+
 ## Uhrzeiten in Frag mal (a10, 17.12.2026)
 
 > Tobi, 17.12.2026: *„ich will sehen können zu welchen Uhrzeiten Amy die KI
@@ -190,10 +242,10 @@ In Boxenstopp geprüft in `tests/test-aktiv.mjs`:
 | `js/modell.js` | aus den Zahlen je App: wer, wann, an welchen Tagen; `APPS` ist die Liste aller Apps |
 | `js/tagebuch.js` | das geteilte Tagebuch aus Body Check, nach Tagen |
 | `js/werte.js` | Uwes Werte und Essen aus Mahlzeit, nach Tagen |
-| `js/uhrzeiten.js` | Uhrzeiten in Frag mal: Besuche je Tag, Stunden-Streifen, Tageszeiten (a10) |
+| `js/uhrzeiten.js` | Uhrzeiten in Frag mal (a10) und Spielzeiten in Saga (a11): Besuche je Tag, Stunden-Streifen, Tageszeiten |
 | `js/bodycheck-woerter.js` | Namen zu den Kennungen von Body Check, erzeugt von `node tools/bodycheck-woerter.mjs <Klon von Bauchbuch>` |
 | `sw.js` | offline: Hülle im Vorrat `meineapps-<VERSION>`, Symbole der anderen Apps in `meineapps-bilder` |
-| `tools/apps-uebersicht.sql` | die Funktionen in Supabase (`apps_uebersicht`, `apps_tag` mit Triggern, `mahlzeit_lesen`, `boxenstopp_aktiv_melden`) |
+| `tools/apps-uebersicht.sql` | die Funktionen in Supabase (`apps_uebersicht`, `apps_tag` mit Triggern, `mahlzeit_lesen`, `boxenstopp_aktiv_melden`, `saga_nutzung` mit Trigger) |
 | `tools/apps-icons.mjs` | die PNG-Symbole aus `icon.svg` |
 | `tests/test-apps.mjs` | der Test (Supabase gespielt, Server wirklich aus) |
 
@@ -239,6 +291,7 @@ dasselbe wie für die Workout-Übersicht; die Seite merkt es sich auf dem Gerät
 | Schilddrüse | Lebenszeichen (`sd_geraete`) – am 25.11. hatte sich noch kein Gerät gemeldet |
 | Frag mal | Anmeldung und Weiterlaufen der Sitzung (`auth.sessions`), Antworten aus `fragmal_kosten` (app `fragmal`); die Konten hießen „Konto 1/2“ nach Reihenfolge, seit a10 mit Namen aus `fragmal_name`. Seit a10 auch die Uhrzeiten (`fragmal_nutzung`, siehe oben) |
 | Bildschirmzeit-Widget | wann es zuletzt Zahlen geholt hat (`bildschirmzeit_geraet`); ohne Streifen, weil es keinen Verlauf gibt |
+| Saga der Schildmaid | seit a11: Spielstand-Abgleich (`saga_spielstaende`) und die Zeiten daraus (`saga_nutzung`, siehe oben) |
 | Body Check | bis a2 nichts (die App versprach, dass nichts das Handy verlässt). Seit a3 das Tagebuch, das jemand ausdrücklich teilt (`bodycheck_lesen`, siehe unten); ohne das „nicht geteilt“, und es zählt nicht mit. |
 
 **Der Server** ([`tools/apps-uebersicht.sql`](tools/apps-uebersicht.sql),

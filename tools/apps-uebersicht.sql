@@ -20,8 +20,9 @@
 -- nichts doppelt an und löscht keine Zeilen. Voraussetzung ist admin_liste(text)
 -- aus der Einrichtung der Workout-App – dasselbe Passwort, es steht auch hier
 -- nicht –, und die Tabellen der anderen Apps, darunter mahlzeit_name aus
--- mahlzeit/supabase/geraet.sql im Repo Workout und fragmal_nutzung aus
--- supabase/sql/nutzung.sql im Repo Amy.
+-- mahlzeit/supabase/geraet.sql im Repo Workout, fragmal_nutzung aus
+-- supabase/sql/nutzung.sql im Repo Amy und saga_spielstaende aus
+-- supabase/saga_spielstaende.sql im Repo Saga.
 
 create table if not exists apps_tag (
   app text not null,
@@ -50,6 +51,8 @@ language sql stable set search_path = public, pg_temp as $$
     when app = 'workout' then coalesce(nullif(btrim(name), ''), 'Gerät ' || left(kennung, 4))
     when app = 'schilddruese' then 'Gerät ' || left(kennung, 4)
     when app = 'mahlzeit' then coalesce((select m.name from mahlzeit_name m where m.geraet = kennung), 'Gerät ' || left(kennung, 4))
+    -- Saga (a11): kennung ist die SHA-256 des Spiel-Codes als Hex, nie der Code selbst
+    when app = 'saga' then coalesce((select n.name from saga_name n where n.code_hash = decode(kennung, 'hex')), 'Spielstand ' || upper(left(kennung, 4)))
     else left(md5(kennung), 12)
   end
 $$;
@@ -202,7 +205,19 @@ begin
     'boxenstopp', coalesce((
       select jsonb_agg(jsonb_build_object('wer', wer, 'liste', liste, 'tag', tag, 'anzahl', anzahl, 'zuletzt', zuletzt) order by wer, tag)
       from boxenstopp_aktiv where tag >= ab), '[]'::jsonb),
-    'boxenstopp_stand', (select max(at) from boxenstopp_aktiv)
+    'boxenstopp_stand', (select max(at) from boxenstopp_aktiv),
+    -- Seit a11: Saga der Schildmaid – je Spielstand, wie weit (saga_spielstaende),
+    -- und wann gespielt wurde (saga_nutzung, unten). Nur Zahlen, kein ganzer Stand.
+    'saga', coalesce((
+      select jsonb_agg(jsonb_build_object('wer', apps_wer('saga', encode(s.code_hash, 'hex')),
+               'held', left(s.daten ->> 'name', 40), 'erstellt', s.erstellt, 'geaendert', s.geaendert,
+               'fassung', s.fassung, 'ch', s.daten -> 'ch', 'qi', s.daten -> 'qi', 'ruhm', s.daten -> 'ruhm',
+               'done', s.daten -> 'done', 'spielzeit', s.daten #> '{stats,time}') order by s.geaendert desc)
+      from saga_spielstaende s), '[]'::jsonb),
+    'saga_zeiten', coalesce((
+      select jsonb_agg(jsonb_build_object('wer', apps_wer('saga', encode(n.code_hash, 'hex')), 'zeit', n.zeit,
+               'spielzeit', n.spielzeit, 'ch', n.ch, 'qi', n.qi) order by n.zeit)
+      from saga_nutzung n where n.zeit >= ab), '[]'::jsonb)
   );
 end $$;
 
@@ -327,3 +342,68 @@ create table if not exists fragmal_name (
 comment on table fragmal_name is 'Meine Apps a10: Namen der Frag-mal-Konten für Tobis Übersicht. Lesen nur über apps_uebersicht(pass).';
 alter table fragmal_name enable row level security;
 revoke all on table fragmal_name from anon, authenticated;
+
+-- Meine Apps a11 (18.12.2026): Saga der Schildmaid, das Wikinger-Spiel für Amy.
+-- Tobi: „Ich will das Wikinger Spiel, also obs genutzt wird usw auch in der
+-- Master Übersicht haben“. Das Spiel gleicht seit Version 5 seinen Spielstand
+-- über saga_speichern ab (Repo Saga, supabase/saga_spielstaende.sql): beim
+-- Spielen alle 25 Sekunden, dazu beim Pausieren und nach jeder Aufgabe. Die
+-- Tabelle kennt aber nur den letzten Stand. Darum merkt sich ein Trigger je
+-- Spielstand und zwei Minuten eine Zeile: Uhrzeit, Spielzeit (stats.time),
+-- Kapitel und Aufgabe – mehr nicht. Daraus macht die Übersicht, wann und wie
+-- lange gespielt wurde. Älter als 120 Tage fällt weg. Saga sagt im Fenster
+-- „Auf allen Geräten spielen“, dass Tobi das sieht (Version 7).
+create table if not exists saga_nutzung (
+  code_hash bytea not null references saga_spielstaende (code_hash) on delete cascade,
+  eimer bigint not null,   -- Zwei-Minuten-Fenster: Sekunden seit 1970 durch 120
+  zeit timestamptz not null,
+  spielzeit int not null default 0,
+  ch int,
+  qi int,
+  primary key (code_hash, eimer)
+);
+comment on table saga_nutzung is 'Meine Apps a11 (Repo Apps, tools/apps-uebersicht.sql): wann Saga gespielt wurde, je Spielstand und zwei Minuten. Lesen nur über apps_uebersicht(pass).';
+alter table saga_nutzung enable row level security;
+revoke all on table saga_nutzung from anon, authenticated;
+
+-- Damit dort „Amy“ steht statt „Spielstand 3F2A“: saga_name, je Spielstand ein
+-- Name. Codes und Hashes gehören nicht ins Repo – eingetragen wird über eine
+-- Abfrage, etwa nach den ersten vier Zeichen, die die Übersicht zeigt:
+--   insert into saga_name (code_hash, name)
+--   select code_hash, '<Name>' from saga_spielstaende
+--   where upper(left(encode(code_hash, 'hex'), 4)) = '<4 Zeichen>';
+create table if not exists saga_name (
+  code_hash bytea primary key references saga_spielstaende (code_hash) on delete cascade,
+  name text not null check (length(btrim(name)) between 1 and 40)
+);
+comment on table saga_name is 'Meine Apps a11: Namen der Saga-Spielstände für Tobis Übersicht. Lesen nur über apps_uebersicht(pass).';
+alter table saga_name enable row level security;
+revoke all on table saga_name from anon, authenticated;
+
+create or replace function saga_nutzung_merken()
+returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  t jsonb := new.daten #> '{stats,time}';
+begin
+  begin
+    insert into saga_nutzung (code_hash, eimer, zeit, spielzeit, ch, qi)
+    values (new.code_hash, floor(extract(epoch from now()) / 120)::bigint, now(),
+            case when jsonb_typeof(t) = 'number' then least(greatest((t #>> '{}')::numeric, 0), 2000000000)::int else 0 end,
+            case when jsonb_typeof(new.daten -> 'ch') = 'number' then least(greatest((new.daten ->> 'ch')::numeric, 0), 99)::int end,
+            case when jsonb_typeof(new.daten -> 'qi') = 'number' then least(greatest((new.daten ->> 'qi')::numeric, 0), 999)::int end)
+    on conflict (code_hash, eimer) do update
+      set zeit = excluded.zeit, spielzeit = excluded.spielzeit, ch = excluded.ch, qi = excluded.qi;
+    delete from saga_nutzung where code_hash = new.code_hash and zeit < now() - interval '120 days';
+  exception when others then
+    -- Die Übersicht darf nie das Speichern im Spiel kaputt machen.
+    null;
+  end;
+  return null;
+end $$;
+revoke all on function saga_nutzung_merken() from public, anon, authenticated;
+
+drop trigger if exists saga_nutzung on saga_spielstaende;
+create trigger saga_nutzung after insert or update on saga_spielstaende
+  for each row execute function saga_nutzung_merken();
+comment on trigger saga_nutzung on saga_spielstaende is 'Meine Apps a11 (Repo Apps, tools/apps-uebersicht.sql): merkt Uhrzeit, Spielzeit, Kapitel und Aufgabe in saga_nutzung. Fängt jeden eigenen Fehler ab.';
