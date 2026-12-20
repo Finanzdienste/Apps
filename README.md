@@ -15,6 +15,29 @@ Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
 
+## Eingetragenes ansehen (a14, 20.12.2026)
+
+> Tobi, 20.12.2026: *„Auch bei marielles Sachen app will ich genau sehen
+> können was sie alles eingetragen hat“*
+
+**Vorher:** Die Karte Sachen sagte nur, wer wann wie viel geändert hat.
+
+**Jetzt:** Je Person steht dort **Eingetragenes ansehen**. Der Link öffnet
+Boxenstopp auf deinem Handy mit `#dashboard=<Name>` (Boxenstopp v114/v115),
+und das Dashboard geht gleich im Reiter dieser Person auf: alle ihre Sachen
+mit Foto, Marke, Tags und Notiz, darunter ihre letzten Sitzungen mit dem, was
+dazukam oder sich änderte.
+
+**Warum ein Link und keine Kopie:** Die Sachen liegen in den privaten Repos
+(Amys in Boxenstopp-Daten, Marielles in ihrem eigenen); lesen kann sie nur
+Boxenstopp auf deinem Handy, mit den Schlüsseln dort. Marielle und Amy hat
+Boxenstopp gesagt, dass du sie in deinem Dashboard siehst – eine Kopie in
+Supabase hätte ihnen niemand gesagt, und Fotos und Sitzungen gäbe es dort
+nicht.
+
+Geprüft in `tests/test-apps.mjs` (a14) und in Boxenstopp in
+`tests/test-gaeste.mjs` (der Link öffnet ihren Reiter, auch ohne Netz).
+
 ## Sachen (a13, 20.12.2026)
 
 > Tobi, 20.12.2026: *„Lass mal Sachen und Listen noch ergänzen“*

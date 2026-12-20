@@ -385,6 +385,8 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
     const tag = tagAus(z.tag);
     merke(p, tag);
     if (p && imFenster.has(tag)) aenderungen.set(p, (aenderungen.get(p) || 0) + zahl(z.anzahl));
+    // a14: von der Karte Sachen ein Tipp ins Boxenstopp-Dashboard, in den Reiter dieser Person (v114)
+    if (p && sachen) p.link = { href: `../Boxenstopp/#dashboard=${encodeURIComponent(p.name)}`, text: 'Eingetragenes ansehen' };
     const eigene = sachen ? 'eigene Sachen' : 'eigene Liste';
     if (p && (sachen ? lst.slice(SACHEN.length) : lst).startsWith('gast:') && !p.notiz.includes(eigene)) p.notiz.push(eigene);
   });
@@ -439,6 +441,7 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
         tage: p.tage.size,
         sekunden: p.sekunden,
         notiz: p.notiz,
+        link: p.link || null,
       }))
       .sort((x, y) => (y.zuletzt || '').localeCompare(x.zuletzt || '') || y.tage - x.tage || x.name.localeCompare(y.name, 'de'));
     const zuletzt = leute.reduce((m, p) => (p.zuletzt && (!m || p.zuletzt > m) ? p.zuletzt : m), null);

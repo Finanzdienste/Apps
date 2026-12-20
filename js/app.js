@@ -19,7 +19,7 @@
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a13';
+export const FASSUNG = 'a14';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',
@@ -148,7 +148,8 @@ function personZeile(p, nurZuletzt) {
   if (p.tage && !nurZuletzt) teile.push(`an ${p.tage} von ${TAGE} Tagen`);
   if (p.sekunden) teile.push(dauer(p.sekunden));
   teile.push(...p.notiz);
-  return `<li><b>${esc(p.name)}</b> <span>${esc(teile.join(' · '))}</span></li>`;
+  const link = p.link ? ` · <a class="ansehen" href="${esc(p.link.href)}">${esc(p.link.text)}</a>` : '';
+  return `<li><b>${esc(p.name)}</b> <span>${esc(teile.join(' · '))}${link}</span></li>`;
 }
 
 function tagebuchHtml(app, heute) {

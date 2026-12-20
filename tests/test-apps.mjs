@@ -209,6 +209,8 @@ const marSa = app('sachen').leute.find((p) => p.name === 'Marielle');
 check(amySa && amySa.wann === 'heute' && amySa.tage === 2 && amySa.notiz[0] === '5 Änderungen in 14 Tagen' && !amySa.notiz.includes('eigene Sachen'), `Sachen: Amy heute, an 2 Tagen, 5 Änderungen (${amySa && amySa.notiz.join(' · ')})`);
 check(marSa && marSa.wann === 'vor 4 Tagen' && marSa.notiz.includes('eigene Sachen') && marSa.notiz[0] === '2 Änderungen in 14 Tagen', `Sachen: Marielle vor 4 Tagen, eigene Sachen (${marSa && marSa.notiz.join(' · ')})`);
 check(app('sachen').leute.length === 2 && !app('sachen').leute.some((p) => p.name === 'Tobi'), 'Sachen: nur wer dort etwas geändert hat');
+const komisch = M.auswerten({ ...zahlen(H), boxenstopp: [{ wer: 'Ma rie&le', liste: 'sachen:gast:X', tag: H, anzahl: 1 }] }, H).find((a) => a.id === 'sachen').leute[0];
+check(komisch.link.href === '../Boxenstopp/#dashboard=Ma%20rie%26le' && !app('boxenstopp').leute.some((p) => p.link), 'a14: der Name im Link ist kodiert; Boxenstopp-Personen ohne Link');
 check(!marBox.notiz.includes('eigene Sachen') && marBox.tage === 1 && amyBox.tage === 2, 'Boxenstopp: die Sachen-Tage zählen dort nicht mit');
 check(app('sachen').pfad === '../Boxenstopp/sachen/' && app('sachen').zuletzt === H, 'Sachen: Link zur Sachen-App, heute benutzt');
 const altSa = M.auswerten({ ...zahlen(H), boxenstopp_stand: `${vor(5)}T10:00:00Z` }, H).find((a) => a.id === 'sachen');
@@ -538,6 +540,10 @@ check(boxText.includes('Amy') && boxText.includes('Marielle') && boxText.include
 const saText = await page.locator('article[data-app="sachen"]').textContent();
 check(saText.includes('Amy') && saText.includes('5 Änderungen in 14 Tagen') && saText.includes('eigene Sachen'), 'a13: Karte Sachen mit Amy und Marielle');
 check(await page.locator('article[data-app="sachen"] a[href="../Boxenstopp/sachen/"]').count() === 1, 'a13: die Karte Sachen verlinkt die Sachen-App');
+// a14: je Person ein Tipp ins Boxenstopp-Dashboard, in ihren Reiter (Boxenstopp v114: #dashboard=<Name>)
+const ansehen = await page.locator('article[data-app="sachen"] ul.leute a.ansehen').evaluateAll((as) => as.map((a) => `${a.closest('li').querySelector('b').textContent}|${a.getAttribute('href')}|${a.textContent}`));
+check(ansehen.join() === 'Amy|../Boxenstopp/#dashboard=Amy|Eingetragenes ansehen,Marielle|../Boxenstopp/#dashboard=Marielle|Eingetragenes ansehen', `a14: „Eingetragenes ansehen“ bei Amy und Marielle (${ansehen.join(' ; ')})`);
+check(await page.locator('article[data-app="boxenstopp"] a.ansehen').count() === 0, 'a14: auf der Karte Boxenstopp kein solcher Link');
 check((await page.locator('article[data-app="mahlzeit"]').textContent()).includes('Uwe'), 'Mahlzeit: Uwe');
 const widget = page.locator('article[data-app="widget"]');
 check(await widget.locator('.streifen').count() === 0 && !(await widget.textContent()).includes('von 14 Tagen'), 'Widget: kein Streifen – der Server kennt nur den letzten Abruf');
