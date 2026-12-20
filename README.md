@@ -5,7 +5,8 @@ welchem der letzten 14 Tage benutzt hat. Wo jemand zugestimmt hat, stehen auch
 Werte und Einträge da: bei Uwe (Mahlzeit) die Werte und, nach seinem „Ja“,
 das Essen, bei Body Check das Tagebuch, das jemand dort ausdrücklich teilt.
 Bei Frag mal stehen die Uhrzeiten, zu denen jemand die App öffnet und etwas
-fragt (seit a10) – das sagt die App Amy.
+fragt (seit a10) – das sagt die App Amy. Die Sachen-App hat seit a13 eine
+eigene Karte.
 
 **Adresse:** <https://finanzdienste.github.io/Apps/> – das Passwort ist
 dasselbe wie für die Übersicht in der Workout-App.
@@ -13,6 +14,39 @@ dasselbe wie für die Übersicht in der Workout-App.
 Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
+
+## Sachen (a13, 20.12.2026)
+
+> Tobi, 20.12.2026: *„Lass mal Sachen und Listen noch ergänzen“*
+
+Gemeint ist die Sachen-App („Sachen – Amys Listen“,
+<https://finanzdienste.github.io/Boxenstopp/sachen/>), die Amy und Marielle
+als eigene App auf dem Handy haben.
+
+**Vorher:** Die Sachen-App hatte keine Karte. Was jemand dort änderte, zählte
+Boxenstopp bei der Liste mit – auf der Karte Boxenstopp waren es bei Amy also
+Listen- und Sachen-Änderungen zusammen.
+
+**Jetzt:** Eine eigene Karte **Sachen**, etwa „Amy · heute · an 2 von 14
+Tagen · 5 Änderungen in 14 Tagen“ oder „Marielle · vor 4 Tagen · eigene
+Sachen“, mit Link und Symbol der Sachen-App. Auf der Karte Boxenstopp stehen
+nur noch die Listen.
+
+**Woher:** Wie bei Boxenstopp (a7, unten) aus den Commits auf deinem Handy:
+- Boxenstopp v113 schickt die Commits an `sachen.json` für sich, als Liste
+  „sachen:haupt“ bzw. „sachen:gast:<Name>“ in `boxenstopp_aktiv` – die
+  Datenbank brauchte dafür nichts Neues.
+- Weil dein Handy jedes Mal die letzten 31 Tage neu schickt, sind diese Tage
+  nach dem ersten Lauf von v113 auch rückwirkend getrennt.
+- Öffnen allein sieht man nicht, nur Ändern. Bis die erste Meldung von v113
+  da ist, steht: „Noch keine Änderung angekommen …“.
+- Ist der Stand älter als zwei Tage, steht derselbe Hinweis wie bei
+  Boxenstopp: „Sachen zuletzt abgeglichen am …“.
+
+Geprüft in `tests/test-apps.mjs` (Abschnitt a13): Amy und Marielle auf der
+Karte Sachen, ihre Tage nicht mehr bei Boxenstopp, der leere Fall, der
+Hinweis bei altem Stand, die Karte im Browser. In Boxenstopp:
+`tests/test-aktiv.mjs`.
 
 ## Neue Fassung kommt von selbst (a12, 18.12.2026)
 

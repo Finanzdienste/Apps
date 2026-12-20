@@ -111,6 +111,10 @@ function zahlen(heute) {
       { wer: 'Amy', liste: 'haupt', tag: v(3), anzahl: 2, zuletzt: `${heute}T09:00:00Z` },
       { wer: 'Marielle', liste: 'gast:Marielle', tag: v(2), anzahl: 1, zuletzt: `${v(2)}T18:00:00Z` },
       { wer: 'Tobi', liste: 'haupt', tag: v(1), anzahl: 4, zuletzt: `${v(1)}T20:00:00Z` },
+      // a13: die Sachen-App für sich (Boxenstopp v113)
+      { wer: 'Amy', liste: 'sachen:haupt', tag: v(0), anzahl: 4, zuletzt: `${heute}T11:00:00Z` },
+      { wer: 'Amy', liste: 'sachen:haupt', tag: v(5), anzahl: 1, zuletzt: `${v(5)}T11:00:00Z` },
+      { wer: 'Marielle', liste: 'sachen:gast:Marielle', tag: v(4), anzahl: 2, zuletzt: `${v(4)}T17:00:00Z` },
     ],
     boxenstopp_stand: `${heute}T10:00:00Z`,
     fragmal: [
@@ -199,6 +203,19 @@ check(altStand.zeilen.some((z) => z === `Listen zuletzt abgeglichen am ${M.datum
 const ohneStand = M.auswerten({ ...zahlen(H), boxenstopp: [], boxenstopp_stand: null }, H).find((a) => a.id === 'boxenstopp');
 check(ohneStand.zeilen.some((z) => z.includes('noch nichts angekommen')), 'noch nie gemeldet: der Hinweis');
 
+// a13: Sachen als eigene Karte – Zeilen mit „sachen:…“ zählen dort, nicht bei Boxenstopp.
+const amySa = app('sachen').leute.find((p) => p.name === 'Amy');
+const marSa = app('sachen').leute.find((p) => p.name === 'Marielle');
+check(amySa && amySa.wann === 'heute' && amySa.tage === 2 && amySa.notiz[0] === '5 Änderungen in 14 Tagen' && !amySa.notiz.includes('eigene Sachen'), `Sachen: Amy heute, an 2 Tagen, 5 Änderungen (${amySa && amySa.notiz.join(' · ')})`);
+check(marSa && marSa.wann === 'vor 4 Tagen' && marSa.notiz.includes('eigene Sachen') && marSa.notiz[0] === '2 Änderungen in 14 Tagen', `Sachen: Marielle vor 4 Tagen, eigene Sachen (${marSa && marSa.notiz.join(' · ')})`);
+check(app('sachen').leute.length === 2 && !app('sachen').leute.some((p) => p.name === 'Tobi'), 'Sachen: nur wer dort etwas geändert hat');
+check(!marBox.notiz.includes('eigene Sachen') && marBox.tage === 1 && amyBox.tage === 2, 'Boxenstopp: die Sachen-Tage zählen dort nicht mit');
+check(app('sachen').pfad === '../Boxenstopp/sachen/' && app('sachen').zuletzt === H, 'Sachen: Link zur Sachen-App, heute benutzt');
+const altSa = M.auswerten({ ...zahlen(H), boxenstopp_stand: `${vor(5)}T10:00:00Z` }, H).find((a) => a.id === 'sachen');
+check(altSa.zeilen.some((z) => z === `Sachen zuletzt abgeglichen am ${M.datumKurz(vor(5))} – das kommt, sobald Boxenstopp auf deinem Handy offen ist.`), 'Sachen: Stand älter als 2 Tage – der Hinweis auch dort');
+const ohneSa = M.auswerten({ ...zahlen(H), boxenstopp: zahlen(H).boxenstopp.filter((z) => !z.liste.startsWith('sachen:')) }, H).find((a) => a.id === 'sachen');
+check(!ohneSa.leute.length && !ohneSa.weitere.length && ohneSa.stufe === 'nie' && /ab Fassung v113/.test(ohneSa.leer) && !ohneSa.zeilen.length, 'Sachen: vor Boxenstopp v113 leer, mit Hinweis');
+
 const uwe = app('mahlzeit').leute.find((p) => p.name === 'Uwe');
 check(uwe && uwe.wann === 'heute' && uwe.tage === 2 && uwe.notiz.includes('7 Einträge in 14 Tagen'), `Mahlzeit: Uwe heute, an 2 Tagen, 7 Einträge (${uwe && uwe.notiz.join(' · ')})`);
 check(app('mahlzeit').zeilen.includes('KI: 9 Anfragen in 14 Tagen'), 'Mahlzeit: KI-Anfragen');
@@ -222,7 +239,7 @@ const reihe = apps.map((a) => a.id);
 check(reihe.indexOf('schilddruese') > reihe.indexOf('fragmal') && reihe.indexOf('workout') < reihe.indexOf('bewerbungszentrale'), `Reihenfolge: zuletzt benutzt zuerst, nie danach (${reihe.join(', ')})`);
 
 const zf = M.zusammenfassung(apps, H);
-check(zf.satz === 'In den letzten 7 Tagen benutzt: 6 von 9 Apps.', `Zusammenfassung: ${zf.satz}`);
+check(zf.satz === 'In den letzten 7 Tagen benutzt: 7 von 10 Apps.', `Zusammenfassung: ${zf.satz}`);
 check(zf.still === `Still: Frag mal (seit ${M.datumKurz(vor(13))}), Schilddrüse (noch nie), Saga der Schildmaid (noch nie).`, `Still: ${zf.still}`);
 check([0, 1, 2, 3, 7, 8].map((n) => M.stufe(vor(n), H)).join() === 'frisch,frisch,frisch,mittel,mittel,alt', 'Ampel: grün bis 2 Tage, gelb bis 7, dann rot');
 check(M.wann(vor(1), H) === 'gestern' && M.wann(vor(3), H) === 'vor 3 Tagen', 'gestern, vor 3 Tagen');
@@ -239,7 +256,7 @@ const amy = bc.leute.find((p) => p.name === 'Amy');
 check(!bc.misstNichts && bc.stufe === 'frisch' && bc.wann === 'heute', 'Body Check mit geteiltem Tagebuch: heute, grün');
 check(amy && amy.tage === 3, `Amy an 3 der 14 Tage (Einträge heute und gestern, Tageswert vor 2; ein Tag nur mit 0 Gläsern und ein Tag in der Zukunft zählen nicht) – ${amy && amy.tage}`);
 check(amy.notiz[0] === '5 Einträge in 14 Tagen' && /^aktualisiert heute um \d\d:\d\d$/.test(amy.notiz[1]), `Amy: Einträge und wann aktualisiert (${amy.notiz.join(' · ')})`);
-check(M.zusammenfassung(mitBc, H).satz === 'In den letzten 7 Tagen benutzt: 7 von 10 Apps.', 'geteilt zählt Body Check mit: 7 von 10');
+check(M.zusammenfassung(mitBc, H).satz === 'In den letzten 7 Tagen benutzt: 8 von 11 Apps.', 'geteilt zählt Body Check mit: 8 von 11');
 const tb = bc.tagebuecher[0];
 check(tb.tage.map((t) => t.tag).join() === [vor(-1), vor(0), vor(1), vor(2), vor(20)].join(), 'die Tage, neuester zuerst');
 const heuteTag = tb.tage.find((t) => t.tag === H);
@@ -478,7 +495,7 @@ await page.fill('#pass', 'geheim');
 await page.click('#anmelden button');
 await page.waitForSelector('article.app[data-app="workout"]');
 const karten = await page.locator('article.app').evaluateAll((els) => els.map((e) => e.dataset.app));
-check(karten.length === 10 && karten[0] === 'workout' && karten[8] === 'schilddruese' && karten[9] === 'saga', `je App eine Karte, zuletzt benutzt zuerst (${karten.join(', ')})`);
+check(karten.length === 11 && karten[0] === 'workout' && karten[2] === 'sachen' && karten[9] === 'schilddruese' && karten[10] === 'saga', `je App eine Karte, zuletzt benutzt zuerst (${karten.join(', ')})`);
 const anfrage = aufrufe.filter((a) => a.url.endsWith('/rest/v1/rpc/apps_uebersicht')).pop();
 const anfrageBc = aufrufe.filter((a) => a.url.endsWith('/rest/v1/rpc/bodycheck_lesen')).pop();
 check(anfrage && anfrage.kopf.apikey && !anfrage.kopf.authorization, 'ein Aufruf an apps_uebersicht, nur mit apikey');
@@ -496,7 +513,7 @@ check(await page.evaluate(() => !window.__boese3) && mzText.includes('<img src=x
 check(await mzKarte.locator('details.aeltere summary').textContent() === 'Ältere Tage (1)', 'Mahlzeit: ältere Tage zugeklappt darunter');
 check(mzText.includes(`Blutdruck am ${M.datumKurz(heute)}: 131/82 um 07:20 · Puls 68 · 2 Messungen`) && mzText.includes('Blutdruck 138/86 um 07:45'), 'aufgeklappt: der Blutdruck im Überblick und je Tag');
 check(!/(zu hoch|zu niedrig|gut|schlecht|erhöht|normal)/i.test(mzText), 'die Werte werden nicht bewertet');
-check(await page.locator('.satz').textContent() === 'In den letzten 7 Tagen benutzt: 7 von 10 Apps.', 'oben der Satz, wie viele benutzt werden');
+check(await page.locator('.satz').textContent() === 'In den letzten 7 Tagen benutzt: 8 von 11 Apps.', 'oben der Satz, wie viele benutzt werden');
 const workout = page.locator('article[data-app="workout"]');
 check(await workout.locator('.pille').textContent() === 'heute' && await workout.evaluate((e) => e.classList.contains('stufe-frisch')), 'Workout: Pille „heute“, grün');
 check((await workout.locator('.leute li').first().textContent()).includes('Tobi') && (await workout.locator('.leute li').first().textContent()).includes('an 5 von 14 Tagen'), 'Workout: Tobi an 5 von 14 Tagen');
@@ -518,6 +535,9 @@ await page.waitForFunction(() => !document.querySelector('#stand').textContent.i
 check(await bcKarte.locator('details.tagebuch').evaluate((d) => d.open), 'nach dem Nachladen bleibt das Tagebuch aufgeklappt');
 const boxText = await page.locator('article[data-app="boxenstopp"]').textContent();
 check(boxText.includes('Amy') && boxText.includes('Marielle') && boxText.includes('Änderungen in 14 Tagen'), 'Boxenstopp zeigt Amy und Marielle');
+const saText = await page.locator('article[data-app="sachen"]').textContent();
+check(saText.includes('Amy') && saText.includes('5 Änderungen in 14 Tagen') && saText.includes('eigene Sachen'), 'a13: Karte Sachen mit Amy und Marielle');
+check(await page.locator('article[data-app="sachen"] a[href="../Boxenstopp/sachen/"]').count() === 1, 'a13: die Karte Sachen verlinkt die Sachen-App');
 check((await page.locator('article[data-app="mahlzeit"]').textContent()).includes('Uwe'), 'Mahlzeit: Uwe');
 const widget = page.locator('article[data-app="widget"]');
 check(await widget.locator('.streifen').count() === 0 && !(await widget.textContent()).includes('von 14 Tagen'), 'Widget: kein Streifen – der Server kennt nur den letzten Abruf');
@@ -571,7 +591,7 @@ await page.evaluate(() => navigator.serviceWorker.ready);
 const vorher = zaehle('apps_uebersicht');
 verzoegern = 1500;
 await page.reload({ waitUntil: 'domcontentloaded' });
-const sofort = await page.waitForFunction(() => document.querySelectorAll('article.app').length === 10
+const sofort = await page.waitForFunction(() => document.querySelectorAll('article.app').length === 11
   && document.querySelector('#stand').textContent.includes('lädt'), null, { timeout: 1000 }).then(() => true).catch(() => false);
 for (let i = 0; i < 20 && zaehle('apps_uebersicht') === vorher; i++) await new Promise((r) => setTimeout(r, 50));
 check(sofort && zaehle('apps_uebersicht') === vorher + 1, 'neu geöffnet: der letzte Stand steht sofort da, während der Server noch antwortet');
@@ -586,7 +606,7 @@ await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForSelector('#stand.warn');
 const ohne = await page.locator('#stand').textContent();
 check(ohne.startsWith('Ohne Netz – Stand von heute ') && ohne.includes('sobald Netz da ist'), `ohne Netz: die Seite geht auf, mit dem letzten Stand (${ohne})`);
-check(await page.locator('article.app').count() === 10, 'ohne Netz: alle Karten da');
+check(await page.locator('article.app').count() === 11, 'ohne Netz: alle Karten da');
 check(await page.locator('article[data-app="bodycheck"] details.tagebuch').count() === 1, 'ohne Netz: das Tagebuch auch');
 check(await page.locator('article[data-app="mahlzeit"] details.tagebuch').count() === 1, 'ohne Netz: Uwes Werte auch');
 const vorOnline = zaehle('apps_uebersicht');

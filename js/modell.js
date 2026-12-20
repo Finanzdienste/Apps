@@ -24,6 +24,9 @@ export const TAGE = 14;
  * sieht nur, was jemand dort ausdrücklich teilt (`ungeteilt`, solange nichts
  * geteilt ist).
  */
+/** Liste in boxenstopp_aktiv, die zur Sachen-App gehört (Boxenstopp v113, `SACHEN` in js/gaeste.js dort). */
+export const SACHEN = 'sachen:';
+
 export const APPS = [
   {
     id: 'workout', name: 'Workout', pfad: '../Workout/', farbe: '#e8743b',
@@ -32,6 +35,13 @@ export const APPS = [
   {
     id: 'boxenstopp', name: 'Boxenstopp', pfad: '../Boxenstopp/', farbe: '#2e8b57',
     quelle: 'Bildschirmzeit-Widget, wer in den Listen etwas ändert (aus deinem Boxenstopp) und KI-Anfragen',
+  },
+  {
+    // a13: Amys Sachen-App (unter Boxenstopp, eigene App auf dem Handy). Bis
+    // dahin zählten ihre Änderungen bei Boxenstopp mit.
+    id: 'sachen', name: 'Sachen', pfad: '../Boxenstopp/sachen/', farbe: '#E0457F',
+    quelle: 'wer in den Sachen etwas ändert (aus deinem Boxenstopp) – nur Ändern, nicht Öffnen',
+    leer: 'Noch keine Änderung angekommen. Boxenstopp auf deinem Handy meldet die Sachen ab Fassung v113 für sich, höchstens stündlich.',
   },
   {
     id: 'bewerbungszentrale', name: 'Bewerbungszentrale', pfad: '../Bewerbungszentrale/', farbe: '#3b6fd4',
@@ -365,21 +375,27 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
 
   // Boxenstopp (a7): wer an welchem Tag in den Listen etwas geändert hat – aus
   // dem Dashboard auf Tobis Handy (boxenstopp_aktiv). Öffnen allein sieht man
-  // dort nicht, nur Ändern.
+  // dort nicht, nur Ändern. Seit a13 (Boxenstopp v113) kommen die Sachen für
+  // sich, als Liste „sachen:haupt“ oder „sachen:gast:<Name>“ – eigene Karte.
   const aenderungen = new Map();
   liste(d.boxenstopp).forEach((z) => {
-    const p = person('boxenstopp', text(z.wer));
+    const lst = String(z.liste || '');
+    const sachen = lst.startsWith(SACHEN);
+    const p = person(sachen ? 'sachen' : 'boxenstopp', text(z.wer));
     const tag = tagAus(z.tag);
     merke(p, tag);
     if (p && imFenster.has(tag)) aenderungen.set(p, (aenderungen.get(p) || 0) + zahl(z.anzahl));
-    if (p && String(z.liste || '').startsWith('gast:') && !p.notiz.includes('eigene Liste')) p.notiz.push('eigene Liste');
+    const eigene = sachen ? 'eigene Sachen' : 'eigene Liste';
+    if (p && (sachen ? lst.slice(SACHEN.length) : lst).startsWith('gast:') && !p.notiz.includes(eigene)) p.notiz.push(eigene);
   });
   aenderungen.forEach((n, p) => { if (n) p.notiz.unshift(`${mehrzahl(n, 'Änderung', 'Änderungen')} in ${TAGE} Tagen`); });
   const boxStand = tagAus(d.boxenstopp_stand);
   if (!boxStand) {
     apps.get('boxenstopp').zeilen.push('Wer in den Listen etwas ändert, meldet Boxenstopp auf deinem Handy (ab Fassung v100) – noch nichts angekommen.');
   } else if (abstand(boxStand, heute) > 2) {
-    apps.get('boxenstopp').zeilen.push(`Listen zuletzt abgeglichen am ${datumKurz(boxStand)} – das kommt, sobald Boxenstopp auf deinem Handy offen ist.`);
+    const alt = `zuletzt abgeglichen am ${datumKurz(boxStand)} – das kommt, sobald Boxenstopp auf deinem Handy offen ist.`;
+    apps.get('boxenstopp').zeilen.push(`Listen ${alt}`);
+    apps.get('sachen').zeilen.push(`Sachen ${alt}`);
   }
 
   // Das Widget: wann es zuletzt Zahlen geholt hat.

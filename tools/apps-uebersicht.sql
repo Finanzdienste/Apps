@@ -277,7 +277,9 @@ grant execute on function mahlzeit_lesen(text) to anon;
 -- Listen, wer wann was ändert – das wurde Amy und Marielle in der App gesagt
 -- („Tobi hat jetzt ein Dashboard … wann du was änderst“). Tobis Boxenstopp
 -- (js/aktiv-melden.js im Repo Boxenstopp) schickt davon nur die Zahl der
--- Änderungen je Person und Tag, höchstens stündlich. Ersetzt wird je Liste
+-- Änderungen je Person und Tag, höchstens stündlich. Liste: „haupt“,
+-- „gast:<Name>“ und seit Boxenstopp v113 / Meine Apps a13 „sachen:haupt“,
+-- „sachen:gast:<Name>“ für die Sachen-App (eigene Karte). Ersetzt wird je Liste
 -- ab p_von – so kommen Korrekturen an, und ein Gerät, das eine Gast-Liste
 -- nicht kennt, löscht deren Tage nicht.
 create table if not exists boxenstopp_aktiv (
