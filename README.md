@@ -15,6 +15,44 @@ Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
 
+## Wann die Sachen-App offen ist (a15, 21.12.2026)
+
+> Tobi, 21.12.2026 (mit einem Bild der leeren Karte Sachen): *„Marielle war
+> drin aber hier wirds nicht angezeigt“*
+
+**Warum nichts da stand:** Die Karte kannte nur Änderungen, und die meldet
+Boxenstopp auf Tobis Handy – nur, solange es dort offen ist. Das war zuletzt
+am 20.12. um 17:56. Wer die Sachen-App nur öffnet, tauchte nie auf.
+
+**Jetzt meldet die Sachen-App selbst** (Boxenstopp `sachen/lebenszeichen.js`,
+Sachen v27): beim Öffnen, beim Zurückkommen und alle zwei Minuten, solange sie
+vorn ist. Sie schickt eine zufällige Kennung des Geräts, den Namen klein
+(„marielle“) und die Zeiten an `sachen_lebenszeichen` – nie, was in den Listen
+steht. Ohne Netz merkt sie sich die Zeiten und schickt sie nach; die Tabelle
+`sachen_nutzung` nimmt je Gerät und zwei Minuten eine Zeile, also nichts
+doppelt, und nur Zeiten der letzten 30 Tage (gelöscht nach 120 Tagen). Über
+den Listen steht für Amy und Marielle: „… und in seiner Übersicht, wann die
+Sachen-App offen ist“.
+
+**Auf der Karte:** `apps_uebersicht` schickt `sachen_zeiten` (60 Tage, Namen
+mit großem Anfangsbuchstaben). Je Person in der Zeile „zuletzt um 18:12“, die
+Änderungen wie bisher und „Eingetragenes ansehen“ (jetzt auch für wen, der
+nur geöffnet hat). Darunter zugeklappt „Uhrzeiten von Marielle“ wie bei Frag
+mal: Überblick („In 14 Tagen: 2 Besuche an 2 Tagen, zusammen 12 Min.
+offen“), die 24 Kästchen und je Tag die Besuche („18:00–18:12 · 12 Min.
+offen“, ein einzelner Zeitpunkt „kurz geöffnet“; `art = 'sachen'` in
+`js/uhrzeiten.js`). Der Hinweis auf einen alten Stand heißt auf dieser Karte
+jetzt „Änderungen zuletzt abgeglichen …“, denn die Uhrzeiten hängen nicht
+mehr an Tobis Boxenstopp.
+
+**Datenbank:** Migration `meine_apps_a15_sachen_nutzung`; die Funktionen in
+der Datenbank stimmen mit `tools/apps-uebersicht.sql` überein (Prüfsummen von
+`apps_uebersicht` und `sachen_lebenszeichen`, 21.12.).
+
+Geprüft in `tests/test-apps.mjs` (a15, rot gegen a14) und in Boxenstopp in
+`tests/test-sachen-lebenszeichen.mjs` (ohne Netz gemerkt und nachgeschickt,
+nichts doppelt).
+
 ## Eingetragenes ansehen (a14, 20.12.2026)
 
 > Tobi, 20.12.2026: *„Auch bei marielles Sachen app will ich genau sehen

@@ -38,10 +38,11 @@ export const APPS = [
   },
   {
     // a13: Amys Sachen-App (unter Boxenstopp, eigene App auf dem Handy). Bis
-    // dahin zählten ihre Änderungen bei Boxenstopp mit.
+    // dahin zählten ihre Änderungen bei Boxenstopp mit. Seit a15 meldet sie
+    // selbst, wann sie offen ist (Sachen v27, sachen_zeiten).
     id: 'sachen', name: 'Sachen', pfad: '../Boxenstopp/sachen/', farbe: '#E0457F',
-    quelle: 'wer in den Sachen etwas ändert (aus deinem Boxenstopp) – nur Ändern, nicht Öffnen',
-    leer: 'Noch keine Änderung angekommen. Boxenstopp auf deinem Handy meldet die Sachen ab Fassung v113 für sich, höchstens stündlich.',
+    quelle: 'wann die Sachen-App offen ist (die App selbst, ab Sachen v27) und wer dort etwas ändert (aus deinem Boxenstopp)',
+    leer: 'Noch nichts angekommen. Die Sachen-App meldet ab Fassung v27, wann sie offen ist – das Handy holt sie beim nächsten Öffnen.',
   },
   {
     id: 'bewerbungszentrale', name: 'Bewerbungszentrale', pfad: '../Bewerbungszentrale/', farbe: '#3b6fd4',
@@ -391,13 +392,26 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
     if (p && (sachen ? lst.slice(SACHEN.length) : lst).startsWith('gast:') && !p.notiz.includes(eigene)) p.notiz.push(eigene);
   });
   aenderungen.forEach((n, p) => { if (n) p.notiz.unshift(`${mehrzahl(n, 'Änderung', 'Änderungen')} in ${TAGE} Tagen`); });
+
+  // Sachen (a15): wann die App offen ist (sachen_zeiten, von der App selbst) –
+  // aufklappbar wie die Uhrzeiten in Frag mal, mit dem Tipp ins Dashboard.
+  const sa = apps.get('sachen');
+  sa.uhrBuecher = uhrzeiten(d.sachen_zeiten, heute, ab, 'sachen');
+  sa.uhrBuecher.forEach((u) => {
+    const p = person('sachen', u.wer);
+    u.tage.forEach((t) => merke(p, t.tag));
+    if (!p) return;
+    p.notiz.unshift(`zuletzt ${u.zuletzt.tag === heute ? '' : `am ${datumKurz(u.zuletzt.tag)} `}um ${u.zuletzt.uhr}`);
+    p.link = { href: `../Boxenstopp/#dashboard=${encodeURIComponent(p.name)}`, text: 'Eingetragenes ansehen' };
+  });
+
   const boxStand = tagAus(d.boxenstopp_stand);
   if (!boxStand) {
     apps.get('boxenstopp').zeilen.push('Wer in den Listen etwas ändert, meldet Boxenstopp auf deinem Handy (ab Fassung v100) – noch nichts angekommen.');
   } else if (abstand(boxStand, heute) > 2) {
     const alt = `zuletzt abgeglichen am ${datumKurz(boxStand)} – das kommt, sobald Boxenstopp auf deinem Handy offen ist.`;
     apps.get('boxenstopp').zeilen.push(`Listen ${alt}`);
-    apps.get('sachen').zeilen.push(`Sachen ${alt}`);
+    apps.get('sachen').zeilen.push(`Änderungen ${alt}`);
   }
 
   // Das Widget: wann es zuletzt Zahlen geholt hat.

@@ -23,6 +23,14 @@
  * wie lange gespielt wurde und wie weit es ging („31 Min. gespielt · Kapitel
  * 2: Aufgabe 3 → 5“) statt der Fragen.
  *
+ * Seit a15 auch für die Sachen-App (`art = 'sachen'`): Tobi, 21.12.2026:
+ * „Marielle war drin aber hier wirds nicht angezeigt“. Die App meldet selbst,
+ * wann sie offen ist (Boxenstopp sachen/lebenszeichen.js, Sachen v27): beim
+ * Öffnen, beim Zurückkommen und alle zwei Minuten, solange sie vorn ist – je
+ * zwei Minuten eine Zeile in sachen_nutzung. Ein Besuch sagt, wie lange sie
+ * offen war („18:02–18:14 · 12 Min. offen“, ein einzelner Zeitpunkt „kurz
+ * geöffnet“).
+ *
  * Reine Funktionen; tests/test-apps.mjs prüft sie in Node. Uhrzeiten und
  * Tage immer in Berlin.
  */
@@ -93,7 +101,9 @@ export function zeitpunkte(zeilen) {
 }
 
 /**
- * Zeitpunkte → Besuche { tag, von, bis, stunde, fragen, sekunden, start, ende }.
+ * Zeitpunkte → Besuche { tag, von, bis, stunde, fragen, sekunden, start, ende,
+ * ms0, ms1 } (ms0/ms1: erster und letzter Zeitpunkt – die Sachen-App rechnet
+ * daraus, wie lange sie offen war).
  *
  * Saga: `sekunden` ist die gespielte Zeit – um wie viel die Spielzeit des
  * Spielstands seit dem Zeitpunkt davor gewachsen ist. Fällt sie (eine neue
@@ -109,10 +119,11 @@ export function besuche(punkte) {
     let b = out.at(-1);
     if (!(b && b.tag === p.tag && p.ms - bisMs < PAUSE_MIN * 60000)) {
       const start = vorher && vorher.ch !== null ? { ch: vorher.ch, qi: vorher.qi } : (p.ch !== null ? { ch: p.ch, qi: p.qi } : null);
-      b = { tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: 0, sekunden: 0, start, ende: start };
+      b = { tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: 0, sekunden: 0, start, ende: start, ms0: p.ms, ms1: p.ms };
       out.push(b);
     }
     b.bis = p.uhr;
+    b.ms1 = p.ms;
     if (p.frage) b.fragen++;
     if (p.spielzeit !== null && vorher && vorher.spielzeit !== null) {
       b.sekunden += p.spielzeit >= vorher.spielzeit ? p.spielzeit - vorher.spielzeit : p.spielzeit;
@@ -136,8 +147,12 @@ export function weiterText(start, ende) {
  * „12:54–13:20“ und „2 Fragen“ oder „nur geöffnet“ – bei Saga
  * „31 Min. gespielt · Kapitel 2: Aufgabe 3 → 5“.
  */
+/** Sachen: wie lange offen, aus dem ersten und letzten Zeitpunkt des Besuchs. */
+export const offenSekunden = (b) => Math.max(0, ((b.ms1 || 0) - (b.ms0 || 0)) / 1000);
+
 export function besuchText(b, art = 'fragmal') {
   const zeit = b.von === b.bis ? b.von : `${b.von}–${b.bis}`;
+  if (art === 'sachen') return { zeit, text: b.ms1 > b.ms0 ? `${spielDauer(offenSekunden(b))} offen` : 'kurz geöffnet' };
   if (art === 'saga') {
     const weiter = weiterText(b.start, b.ende);
     return { zeit, text: `${spielDauer(b.sekunden)} gespielt${weiter ? ` · ${weiter}` : ''}` };
@@ -154,6 +169,7 @@ export function besuchText(b, art = 'fragmal') {
  */
 export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
   const saga = art === 'saga';
+  const sachen = art === 'sachen';
   const nachWer = new Map();
   liste(zeilen).forEach((z) => {
     const wer = werVon(z);
@@ -177,8 +193,10 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
       const tage = new Set(imFenster.map((b) => b.tag)).size;
       const fragen = imFenster.reduce((s, b) => s + b.fragen, 0);
       const sekunden = imFenster.reduce((s, b) => s + b.sekunden, 0);
+      const offen = imFenster.reduce((s, b) => s + offenSekunden(b), 0);
       ueberblick.push(saga
         ? `In 14 Tagen: ${mal(imFenster.length)} gespielt an ${mehrzahl(tage, 'Tag', 'Tagen')}, zusammen ${spielDauer(sekunden)}`
+        : sachen ? `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}${offen ? `, zusammen ${spielDauer(offen)} offen` : ''}`
         : `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}, ${fragen ? mehrzahl(fragen, 'Frage', 'Fragen') : 'keine Frage'}`);
       const zaehler = new Map();
       imFenster.forEach((b) => zaehler.set(tageszeit(b.stunde), (zaehler.get(tageszeit(b.stunde)) || 0) + 1));
@@ -191,19 +209,22 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
     for (const b of alle) {
       let t = tage.at(-1);
       if (!t || t.tag !== b.tag) {
-        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0, sekunden: 0 };
+        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0, sekunden: 0, offen: 0 };
         tage.push(t);
       }
       t.besuche.push(besuchText(b, art));
       t.fragen += b.fragen;
       t.sekunden += b.sekunden;
+      t.offen += offenSekunden(b);
     }
     tage.forEach((t) => {
       t.summe = saga
         ? `${mal(t.besuche.length)} gespielt · ${spielDauer(t.sekunden)}`
+        : sachen ? `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.offen ? `${spielDauer(t.offen)} offen` : 'kurz geöffnet'}`
         : `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.fragen ? mehrzahl(t.fragen, 'Frage', 'Fragen') : 'nur geöffnet'}`;
       delete t.fragen;
       delete t.sekunden;
+      delete t.offen;
     });
     return { wer, zuletzt: { tag: letzter.tag, uhr: letzter.uhr }, ueberblick, stunden, tage: tage.reverse() };
   }).filter(Boolean)

@@ -214,9 +214,9 @@ check(komisch.link.href === '../Boxenstopp/#dashboard=Ma%20rie%26le' && !app('bo
 check(!marBox.notiz.includes('eigene Sachen') && marBox.tage === 1 && amyBox.tage === 2, 'Boxenstopp: die Sachen-Tage zählen dort nicht mit');
 check(app('sachen').pfad === '../Boxenstopp/sachen/' && app('sachen').zuletzt === H, 'Sachen: Link zur Sachen-App, heute benutzt');
 const altSa = M.auswerten({ ...zahlen(H), boxenstopp_stand: `${vor(5)}T10:00:00Z` }, H).find((a) => a.id === 'sachen');
-check(altSa.zeilen.some((z) => z === `Sachen zuletzt abgeglichen am ${M.datumKurz(vor(5))} – das kommt, sobald Boxenstopp auf deinem Handy offen ist.`), 'Sachen: Stand älter als 2 Tage – der Hinweis auch dort');
+check(altSa.zeilen.some((z) => z === `Änderungen zuletzt abgeglichen am ${M.datumKurz(vor(5))} – das kommt, sobald Boxenstopp auf deinem Handy offen ist.`), 'Sachen: Stand älter als 2 Tage – der Hinweis auch dort');
 const ohneSa = M.auswerten({ ...zahlen(H), boxenstopp: zahlen(H).boxenstopp.filter((z) => !z.liste.startsWith('sachen:')) }, H).find((a) => a.id === 'sachen');
-check(!ohneSa.leute.length && !ohneSa.weitere.length && ohneSa.stufe === 'nie' && /ab Fassung v113/.test(ohneSa.leer) && !ohneSa.zeilen.length, 'Sachen: vor Boxenstopp v113 leer, mit Hinweis');
+check(!ohneSa.leute.length && !ohneSa.weitere.length && ohneSa.stufe === 'nie' && /ab Fassung v27/.test(ohneSa.leer) && !ohneSa.zeilen.length, 'Sachen: ohne Änderungen und Zeiten leer, mit Hinweis');
 
 const uwe = app('mahlzeit').leute.find((p) => p.name === 'Uwe');
 check(uwe && uwe.wann === 'heute' && uwe.tage === 2 && uwe.notiz.includes('7 Einträge in 14 Tagen'), `Mahlzeit: Uwe heute, an 2 Tagen, 7 Einträge (${uwe && uwe.notiz.join(' · ')})`);
@@ -405,6 +405,48 @@ check(neueSaga.length === 1 && neueSaga[0].sekunden === 120 && U.besuchText(neue
 check(U.uhrzeiten([{ wer: 'Amy', zeit: `${H}T10:00:00Z`, spielzeit: 'kaputt', ch: null }], H, fzAb, 'saga')[0].tage[0].besuche[0].text === 'unter 1 Min. gespielt', 'Saga: kaputte Zahlen brechen nichts');
 check(U.besuchText({ von: '10:00', bis: '10:00', fragen: 1, sekunden: 0 }).text === '1 Frage', 'Frag mal bleibt bei Fragen');
 
+// --- Ohne Browser: wann die Sachen-App offen ist (Meine Apps a15)
+// Tobi, 21.12.2026: „Marielle war drin aber hier wirds nicht angezeigt“ – die Karte kannte nur Änderungen
+// (aus Tobis Boxenstopp). Seit Sachen v27 meldet die App selbst, wann sie offen ist (sachen_nutzung, je
+// zwei Minuten eine Zeile); apps_uebersicht schickt sachen_zeiten. Erfundene Zeiten.
+/** sachen_zeiten, wie apps_uebersicht sie schickt (UTC; Berlin = UTC + 1). */
+function sachenZeiten(heute) {
+  const v = (n) => vor(n, heute);
+  const z = (tag, uhr, wer = 'Marielle') => ({ wer, zeit: `${tag}T${uhr}:00+00:00` });
+  return [
+    z(v(0), '17:00'), z(v(0), '17:02'), z(v(0), '17:04'), z(v(0), '17:12'), // Berlin 18:00–18:12 · 12 Min. offen
+    z(v(2), '08:30'), // 09:30 · kurz geöffnet
+    z(v(1), '19:00', 'Amy'), z(v(1), '19:02', 'Amy'),
+    z(v(0), '10:00', 'Tobi'),
+  ];
+}
+const xz = U.uhrzeiten(sachenZeiten(H), H, fzAb, 'sachen');
+check(xz.map((u) => u.wer).join() === 'Marielle,Tobi,Amy', `Sachen: je Person, zuletzt offen zuerst (${xz.map((u) => u.wer).join()})`);
+check(xz[0].ueberblick.join(' | ') === 'Zuletzt heute um 18:12 | In 14 Tagen: 2 Besuche an 2 Tagen, zusammen 12 Min. offen | Nach Tageszeit: morgens 1 · abends 1',
+  `Sachen: Überblick mit „offen“ statt Fragen (${xz[0].ueberblick.join(' | ')})`);
+const xzTexte = xz[0].tage.map((t) => `${t.summe} – ${t.besuche.map((b) => `${b.zeit} ${b.text}`).join(' | ')}`);
+check(xzTexte.join(' // ') === '1 Besuch · 12 Min. offen – 18:00–18:12 12 Min. offen // 1 Besuch · kurz geöffnet – 09:30 kurz geöffnet',
+  `Sachen: je Tag, wie lange offen – ein einzelner Zeitpunkt „kurz geöffnet“ (${xzTexte.join(' // ')})`);
+check(xz[1].ueberblick[1] === 'In 14 Tagen: 1 Besuch an 1 Tag' && xz[2].tage[0].besuche[0].text === '2 Min. offen', `Sachen: ohne Dauer kein „zusammen“ (${xz[1].ueberblick[1]}; ${xz[2].tage[0].besuche[0].text})`);
+check(xz[0].stunden[18] === 1 && xz[0].stunden[9] === 1 && xz[0].stunden.reduce((a, b) => a + b, 0) === 2, `Sachen: der Streifen 0–24 Uhr (${xz[0].stunden.join('')})`);
+const mitSachen = M.auswerten({ ...zahlen(H), sachen_zeiten: sachenZeiten(H) }, H).find((a) => a.id === 'sachen');
+const marX = mitSachen.leute.find((p) => p.name === 'Marielle');
+const amyX = mitSachen.leute.find((p) => p.name === 'Amy');
+const tobiX = mitSachen.leute.find((p) => p.name === 'Tobi');
+check(marX && marX.wann === 'heute' && marX.tage === 3 && marX.notiz.join(' · ') === 'zuletzt um 18:12 · 2 Änderungen in 14 Tagen · eigene Sachen',
+  `Sachen: Marielle heute offen, an 3 Tagen (offen oder geändert), mit Uhrzeit und Änderungen (${marX && `${marX.wann} · ${marX.tage} · ${marX.notiz.join(' · ')}`})`);
+check(amyX && amyX.tage === 3 && amyX.notiz[0] === `zuletzt am ${M.datumKurz(vor(1))} um 20:02`, `Sachen: Amy, zuletzt gestern offen (${amyX && amyX.notiz.join(' · ')})`);
+check(tobiX && tobiX.link && tobiX.link.href === '../Boxenstopp/#dashboard=Tobi' && marX.link.href === '../Boxenstopp/#dashboard=Marielle', 'Sachen: auch wer nur geöffnet hat, bekommt „Eingetragenes ansehen“');
+check(mitSachen.uhrBuecher.length === 3 && M.auswerten({ heute: H }, H).find((a) => a.id === 'sachen').uhrBuecher.length === 0, 'Sachen: je Person ein aufklappbarer Verlauf, ohne Zeiten keiner');
+const nurOffen = M.auswerten({ heute: H, sachen_zeiten: [{ wer: 'Marielle', zeit: `${H}T09:00:00Z` }] }, H).find((a) => a.id === 'sachen');
+check(nurOffen.stufe === 'frisch' && nurOffen.leute.length === 1 && nurOffen.leute[0].notiz[0] === 'zuletzt um 10:00', 'Sachen: nur geöffnet, nichts geändert – steht trotzdem da (das fehlte Tobi)');
+check(/'sachen_zeiten', coalesce\(\(/.test(sql) && /from sachen_nutzung n where n\.zeit >= ab/.test(sql)
+  && /create table if not exists sachen_nutzung/.test(sql) && /create or replace function sachen_lebenszeichen\(p_geraet text, p_wer text, p_zeiten jsonb\)/.test(sql)
+  && /grant execute on function sachen_lebenszeichen\(text, text, jsonb\) to anon/.test(sql),
+  'apps_uebersicht schickt sachen_zeiten, sachen_lebenszeichen nimmt sie an');
+const lzSql = sql.slice(sql.indexOf('create or replace function sachen_lebenszeichen'));
+check(/on conflict \(geraet, eimer\) do nothing/.test(lzSql) && /interval '30 days'/.test(lzSql) && /\^\[a-z0-9\]\{16,40\}\$/.test(lzSql), 'sachen_lebenszeichen: nichts doppelt, nur 30 Tage zurück, Kennung geprüft');
+
 const mitSaga = M.auswerten({ ...benannt(H), saga: sagaStaende(H), saga_zeiten: sagaZeiten(H) }, H);
 const sg = mitSaga.find((a) => a.id === 'saga');
 const amySg = sg.leute.find((p) => p.name === 'Amy');
@@ -469,7 +511,7 @@ async function kontext() {
     }
     const antwort = modusFz ? benannt(heute) : zahlen(heute);
     if (modusFz) antwort.fragmal_zeiten.forEach((z) => { if (z.konto === 3) z.wer = '<img src=x onerror="window.__boese5=1">Lea'; });
-    if (modusFz) Object.assign(antwort, { saga: sagaStaende(heute), saga_zeiten: sagaZeiten(heute) });
+    if (modusFz) Object.assign(antwort, { saga: sagaStaende(heute), saga_zeiten: sagaZeiten(heute), sachen_zeiten: sachenZeiten(heute) });
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(antwort) });
   });
   return ctx;
@@ -587,6 +629,18 @@ check(sgErwartet.ueberblick.every((z) => sgText.includes(z)) && sgText.includes(
   'Saga aufgeklappt: Überblick, und je Besuch, wie lange und wie weit');
 check(await sgKarte.locator('a[href="../Saga/"]').count() === 1, 'Saga: „Öffnen“ führt ins Spiel');
 check(await page.evaluate(() => !window.__boese6) && (await sgKarte.innerText()).includes('<img src=x'), 'Saga: der Name der Heldin steht als Text da, nicht als HTML');
+// Sachen (a15): wann die App offen ist, zugeklappt je Person
+const xzKarte = page.locator('article[data-app="sachen"]');
+const xzErwartet = U.uhrzeiten(sachenZeiten(heute), heute, M.letzteTage(heute)[0], 'sachen');
+const xzSummaries = await xzKarte.locator('details.uhrzeiten > summary').allTextContents();
+check(xzSummaries.join() === xzErwartet.map((u) => `Uhrzeiten von ${u.wer}`).join() && !(await xzKarte.locator('details.uhrzeiten').first().evaluate((d) => d.open)),
+  `Sachen: „Uhrzeiten von …“ je Person, zugeklappt (${xzSummaries.join(', ')})`);
+const marZeile = await xzKarte.locator('.leute li', { hasText: 'Marielle' }).first().textContent();
+check(marZeile.includes(`zuletzt um ${xzErwartet[0].zuletzt.uhr}`) && marZeile.includes('Eingetragenes ansehen'), `Sachen: Marielle mit Uhrzeit und dem Tipp ins Dashboard (${marZeile.replace(/\s+/g, ' ').trim()})`);
+await xzKarte.locator('details.uhrzeiten > summary').first().click();
+const xzText = await xzKarte.locator('details.uhrzeiten').first().innerText();
+check(xzErwartet[0].ueberblick.every((z) => xzText.includes(z)) && xzText.includes('12 Min. offen') && xzText.includes('kurz geöffnet'), 'Sachen aufgeklappt: Überblick und je Besuch, wie lange offen');
+check(await xzKarte.locator('details.uhrzeiten').first().getAttribute('data-key') === `xz:${xzErwartet[0].wer}`, 'Sachen: eigener Schlüssel fürs Aufgeklappt-Bleiben');
 check(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'mit den Uhrzeiten kein Wischen zur Seite');
 modusFz = false;
 await page.click('#neu');

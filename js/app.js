@@ -19,7 +19,7 @@
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a14';
+export const FASSUNG = 'a15';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',
@@ -208,7 +208,7 @@ function uhrzeitenHtml(app, heute) {
   if (!app.uhrBuecher || !app.uhrBuecher.length) return '';
   const ab = letzteTage(heute)[0];
   const saga = app.id === 'saga';
-  const k = saga ? 'sz' : 'fz';
+  const k = saga ? 'sz' : app.id === 'sachen' ? 'xz' : 'fz';
   const tagHtml = (t) => `<section class="tag">
       <h3>${esc(t.kopf)}</h3>
       <p class="tageswerte">${esc(t.summe)}</p>

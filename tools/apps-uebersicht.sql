@@ -217,7 +217,12 @@ begin
     'saga_zeiten', coalesce((
       select jsonb_agg(jsonb_build_object('wer', apps_wer('saga', encode(n.code_hash, 'hex')), 'zeit', n.zeit,
                'spielzeit', n.spielzeit, 'ch', n.ch, 'qi', n.qi) order by n.zeit)
-      from saga_nutzung n where n.zeit >= ab), '[]'::jsonb)
+      from saga_nutzung n where n.zeit >= ab), '[]'::jsonb),
+    -- Seit a15: wann die Sachen-App offen ist (sachen_nutzung, unten) – je zwei
+    -- Minuten eine Zeile, der Name wie in boxenstopp_aktiv („Marielle“)
+    'sachen_zeiten', coalesce((
+      select jsonb_agg(jsonb_build_object('wer', initcap(n.wer), 'zeit', n.zeit) order by n.zeit)
+      from sachen_nutzung n where n.zeit >= ab), '[]'::jsonb)
   );
 end $$;
 
@@ -409,3 +414,48 @@ drop trigger if exists saga_nutzung on saga_spielstaende;
 create trigger saga_nutzung after insert or update on saga_spielstaende
   for each row execute function saga_nutzung_merken();
 comment on trigger saga_nutzung on saga_spielstaende is 'Meine Apps a11 (Repo Apps, tools/apps-uebersicht.sql): merkt Uhrzeit, Spielzeit, Kapitel und Aufgabe in saga_nutzung. Fängt jeden eigenen Fehler ab.';
+
+-- Meine Apps a15 (21.12.2026): wann die Sachen-App offen ist.
+-- Tobi: „Marielle war drin aber hier wirds nicht angezeigt“ – bis dahin kam
+-- auf die Karte Sachen nur, was Tobis Boxenstopp aus den Commits meldet
+-- (boxenstopp_aktiv, nur Ändern, und nur, wenn Boxenstopp auf seinem Handy
+-- offen ist). Jetzt meldet die Sachen-App selbst (Boxenstopp-Repo,
+-- sachen/lebenszeichen.js): beim Öffnen, beim Zurückkommen und alle zwei
+-- Minuten, solange sie offen ist – nur eine zufällige Kennung des Geräts, den
+-- Namen (klein) und die Zeit. Ohne Netz merkt sie sich die Zeiten und schickt
+-- sie nach; je Gerät und zwei Minuten höchstens eine Zeile, doppelt kommt
+-- nichts an. Die App sagt über den Listen, dass Tobi das sieht.
+create table if not exists sachen_nutzung (
+  geraet text not null,
+  eimer bigint not null,
+  wer text not null,
+  zeit timestamptz not null,
+  primary key (geraet, eimer)
+);
+create index if not exists sachen_nutzung_zeit on sachen_nutzung (zeit);
+comment on table sachen_nutzung is 'Meine Apps a15: wann die Sachen-App offen ist (je Gerät und zwei Minuten eine Zeile). Lesen nur über apps_uebersicht(pass).';
+alter table sachen_nutzung enable row level security;
+revoke all on table sachen_nutzung from anon, authenticated;
+
+create or replace function sachen_lebenszeichen(p_geraet text, p_wer text, p_zeiten jsonb)
+returns integer
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  n integer;
+begin
+  if p_geraet is null or p_geraet !~ '^[a-z0-9]{16,40}$' then raise exception 'geraet'; end if;
+  if p_wer is null or p_wer !~ '^[a-zäöüß]{1,20}$' then raise exception 'wer'; end if;
+  if jsonb_typeof(p_zeiten) <> 'array' or jsonb_array_length(p_zeiten) > 300 then raise exception 'zeiten'; end if;
+  insert into sachen_nutzung (geraet, eimer, wer, zeit)
+  select p_geraet, floor(extract(epoch from t.z) / 120)::bigint, p_wer, t.z
+  from (select case when jsonb_typeof(x) = 'string' and (x #>> '{}') ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$'
+                    then (x #>> '{}')::timestamptz end z
+        from jsonb_array_elements(p_zeiten) x) t
+  where t.z is not null and t.z > now() - interval '30 days' and t.z < now() + interval '5 minutes'
+  on conflict (geraet, eimer) do nothing;
+  get diagnostics n = row_count;
+  delete from sachen_nutzung where zeit < now() - interval '120 days';
+  return n;
+end $$;
+revoke all on function sachen_lebenszeichen(text, text, jsonb) from public, anon, authenticated;
+grant execute on function sachen_lebenszeichen(text, text, jsonb) to anon;
