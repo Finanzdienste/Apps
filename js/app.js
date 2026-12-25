@@ -19,7 +19,7 @@
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a15';
+export const FASSUNG = 'a16';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',
@@ -201,7 +201,7 @@ function werteHtml(app, heute) {
   }).join('');
 }
 
-/* Frag mal (a10) und Saga (a11): je Person die Uhrzeiten – oben der Streifen
+/* Frag mal (a10), Saga (a11) und Sachen (a15, a16 mit dem, was passiert): je Person die Uhrzeiten – oben der Streifen
  * 0–24 Uhr (je Stunde: an wie vielen der letzten 14 Tage), darunter die
  * Besuche je Tag; bei Saga, wie lange und wie weit gespielt wurde. */
 function uhrzeitenHtml(app, heute) {
@@ -212,9 +212,12 @@ function uhrzeitenHtml(app, heute) {
   const tagHtml = (t) => `<section class="tag">
       <h3>${esc(t.kopf)}</h3>
       <p class="tageswerte">${esc(t.summe)}</p>
-      <ul class="eintraege besuche">${t.besuche.map((b) => `<li><span class="zeit">${esc(b.zeit)}</span><span>${esc(b.text)}</span></li>`).join('')}</ul>
+      <ul class="eintraege besuche">${t.besuche.map((b) => `<li><span class="zeit">${esc(b.zeit)}</span><span>${esc(b.text)}${b.tun && b.tun.length ? `<ul class="tun">${b.tun.map((z) => `<li><span class="zeit">${esc(z.zeit)}</span><span>${esc(z.text)}</span></li>`).join('')}</ul>` : ''}</span></li>`).join('')}</ul>
     </section>`;
+  const sachen = app.id === 'sachen';
   return app.uhrBuecher.map((ub) => {
+    // a16: Sachen mit dem, was passiert (sachen_tun) – „Was Marielle macht“
+    const mitTun = sachen && ub.tage.some((t) => t.besuche.some((b) => b.tun && b.tun.length));
     const max = Math.max(1, ...ub.stunden);
     const zellen = ub.stunden.map((n, h) => {
       const titel = `${h}–${h + 1} Uhr${n ? `: an ${n} ${n === 1 ? 'Tag' : 'Tagen'}` : ''}`;
@@ -223,8 +226,9 @@ function uhrzeitenHtml(app, heute) {
     const neu = ub.tage.filter((t) => t.tag >= ab);
     const alt = ub.tage.filter((t) => t.tag < ab);
     return `<details class="tagebuch uhrzeiten" data-key="${esc(`${k}:${ub.wer}`)}">
-        <summary>${esc(`${saga ? 'Spielzeiten' : 'Uhrzeiten'} von ${ub.wer}`)}</summary>
+        <summary>${esc(mitTun ? `Was ${ub.wer} macht` : `${saga ? 'Spielzeiten' : 'Uhrzeiten'} von ${ub.wer}`)}</summary>
         ${ub.ueberblick.map((z) => `<p class="zeile">${esc(z)}</p>`).join('')}
+        ${sachen && !mitTun ? `<p class="leise klein">${esc(`Was ${ub.wer} in der App öffnet und ändert, steht hier, sobald ${ub.wer} dort „Okay“ gesagt hat – die App fragt einmal (ab Fassung v29).`)}</p>` : ''}
         <div class="stunden" role="img" aria-label="${esc(`Zu welchen Uhrzeiten ${ub.wer} ${app.name} in den letzten ${TAGE} Tagen ${saga ? 'gespielt' : 'benutzt'} hat`)}">${zellen}</div>
         <div class="stunden-fuss"><span>0 Uhr</span><span>6</span><span>12</span><span>18</span></div>
         ${!neu.length ? `<p class="leise">In den letzten ${TAGE} Tagen nicht.</p>` : ''}

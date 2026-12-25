@@ -31,6 +31,16 @@
  * offen war („18:02–18:14 · 12 Min. offen“, ein einzelner Zeitpunkt „kurz
  * geöffnet“).
  *
+ * Seit a16 auch, was in der Sachen-App passiert: Tobi, 25.12.2026, mit einem
+ * Bild von „Uhrzeiten von Marielle“: „Kann man nicht machen dass ich genau
+ * sehen kann was sie so macht?“ Nach ihrem „Okay“ in der App (Boxenstopp
+ * sachen/tun.js, Sachen v29) kommen Zeilen aus sachen_tun dazu – mit `was`
+ * (alle, liste, sache, filter, neu, geaendert, weg, liste_neu,
+ * liste_geaendert, liste_weg), `name` und `mehr`. Sie zählen wie Zeitpunkte
+ * (die App ist ja offen) und stehen unter ihrem Besuch, je eine Zeile mit
+ * Uhrzeit („18:03 Liste „Schuhe“ geöffnet“, „18:05 „Lederjacke“ geändert:
+ * Notiz, Foto“). Was zweimal hintereinander gleich ist, steht einmal.
+ *
  * Reine Funktionen; tests/test-apps.mjs prüft sie in Node. Uhrzeiten und
  * Tage immer in Berlin.
  */
@@ -69,6 +79,31 @@ export function spielDauer(sekunden) {
   if (!std) return `${min} Min.`;
   return rest ? `${std} Std. ${rest} Min.` : `${std} Std.`;
 }
+/** Ab so vielen Zeilen in einem Besuch steht der Rest als „+ N weitere“. */
+export const TUN_MAX = 40;
+
+/** Was Ändern ist (zählt im Überblick als „Änderungen“). */
+const AENDERN = new Set(['neu', 'geaendert', 'weg', 'liste_neu', 'liste_geaendert', 'liste_weg']);
+
+const anf = (x) => `„${text(x) || 'ohne Namen'}“`;
+/** Eine Zeile aus sachen_tun als Satz – nur Text, die Ansicht setzt ihn mit esc(). */
+export function tunText({ was, name, mehr }) {
+  const m = text(mehr);
+  switch (was) {
+    case 'alle': return 'alle Listen angesehen';
+    case 'liste': return `Liste ${anf(name)} geöffnet`;
+    case 'sache': return `${anf(name)} angesehen${m ? ` · ${m}` : ''}`;
+    case 'filter': return `${m || 'Auswahl'} ${anf(name)} angesehen`;
+    case 'neu': return `neu: ${anf(name)}${m ? ` · ${m}` : ''}`;
+    case 'geaendert': return `${anf(name)} geändert${m ? `: ${m}` : ''}`;
+    case 'weg': return `${anf(name)} gelöscht${m ? ` · ${m}` : ''}`;
+    case 'liste_neu': return `Liste ${anf(name)} angelegt`;
+    case 'liste_geaendert': return `Liste ${anf(name)} geändert${m ? `: ${m}` : ''}`;
+    case 'liste_weg': return `Liste ${anf(name)} gelöscht`;
+    default: return '';
+  }
+}
+
 const kurz = (tag) => {
   const [, m, d] = tag.split('-');
   return `${Number(d)}.${Number(m)}.`;
@@ -81,8 +116,9 @@ export function werVon(z) {
 
 /**
  * Zeilen aus fragmal_zeiten oder saga_zeiten → sortierte Zeitpunkte
- * { ms, tag, uhr, stunde, frage, spielzeit, ch, qi } (die letzten drei nur bei
- * Saga, sonst null).
+ * { ms, tag, uhr, stunde, frage, spielzeit, ch, qi, tun } (spielzeit, ch, qi
+ * nur bei Saga, sonst null; tun nur bei Zeilen aus sachen_tun: { was, name,
+ * mehr }, sonst null).
  */
 export function zeitpunkte(zeilen) {
   return liste(zeilen)
@@ -94,6 +130,7 @@ export function zeitpunkte(zeilen) {
       return {
         ms, tag: TAG.format(d), uhr, stunde: Number(uhr.slice(0, 2)), frage: z.art === 'frage',
         spielzeit: zahl(z.spielzeit), ch: zahl(z.ch), qi: zahl(z.qi),
+        tun: typeof z.was === 'string' && tunText(z) ? { was: z.was, name: text(z.name), mehr: text(z.mehr) } : null,
       };
     })
     .filter(Boolean)
@@ -102,8 +139,9 @@ export function zeitpunkte(zeilen) {
 
 /**
  * Zeitpunkte → Besuche { tag, von, bis, stunde, fragen, sekunden, start, ende,
- * ms0, ms1 } (ms0/ms1: erster und letzter Zeitpunkt – die Sachen-App rechnet
- * daraus, wie lange sie offen war).
+ * ms0, ms1, tun } (ms0/ms1: erster und letzter Zeitpunkt – die Sachen-App rechnet
+ * daraus, wie lange sie offen war; tun: was dabei passiert ist, [{ uhr, was,
+ * name, mehr }]).
  *
  * Saga: `sekunden` ist die gespielte Zeit – um wie viel die Spielzeit des
  * Spielstands seit dem Zeitpunkt davor gewachsen ist. Fällt sie (eine neue
@@ -119,12 +157,13 @@ export function besuche(punkte) {
     let b = out.at(-1);
     if (!(b && b.tag === p.tag && p.ms - bisMs < PAUSE_MIN * 60000)) {
       const start = vorher && vorher.ch !== null ? { ch: vorher.ch, qi: vorher.qi } : (p.ch !== null ? { ch: p.ch, qi: p.qi } : null);
-      b = { tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: 0, sekunden: 0, start, ende: start, ms0: p.ms, ms1: p.ms };
+      b = { tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: 0, sekunden: 0, start, ende: start, ms0: p.ms, ms1: p.ms, tun: [] };
       out.push(b);
     }
     b.bis = p.uhr;
     b.ms1 = p.ms;
     if (p.frage) b.fragen++;
+    if (p.tun) b.tun.push({ uhr: p.uhr, ...p.tun });
     if (p.spielzeit !== null && vorher && vorher.spielzeit !== null) {
       b.sekunden += p.spielzeit >= vorher.spielzeit ? p.spielzeit - vorher.spielzeit : p.spielzeit;
     }
@@ -143,16 +182,39 @@ export function weiterText(start, ende) {
   return '';
 }
 
-/**
- * „12:54–13:20“ und „2 Fragen“ oder „nur geöffnet“ – bei Saga
- * „31 Min. gespielt · Kapitel 2: Aufgabe 3 → 5“.
- */
 /** Sachen: wie lange offen, aus dem ersten und letzten Zeitpunkt des Besuchs. */
 export const offenSekunden = (b) => Math.max(0, ((b.ms1 || 0) - (b.ms0 || 0)) / 1000);
 
+/** Sachen: wie oft in einem Besuch etwas angelegt, geändert oder gelöscht wurde. */
+export const aenderungenIn = (b) => (b.tun || []).filter((t) => AENDERN.has(t.was)).length;
+
+/**
+ * Sachen: was im Besuch passiert ist, als Zeilen { zeit, text } – was zweimal
+ * hintereinander gleich ist, einmal; mehr als TUN_MAX: der Rest als „+ N weitere“.
+ */
+export function tunZeilen(b) {
+  const zeilen = [];
+  (b.tun || []).forEach((t) => {
+    const satz = tunText(t);
+    if (satz && zeilen.at(-1)?.text !== satz) zeilen.push({ zeit: t.uhr, text: satz });
+  });
+  if (zeilen.length <= TUN_MAX) return zeilen;
+  const rest = zeilen.length - TUN_MAX + 1;
+  return [...zeilen.slice(0, TUN_MAX - 1), { zeit: '', text: `+ ${rest} weitere` }];
+}
+
+/**
+ * „12:54–13:20“ und „2 Fragen“ oder „nur geöffnet“ – bei Saga
+ * „31 Min. gespielt · Kapitel 2: Aufgabe 3 → 5“, bei Sachen „12 Min. offen ·
+ * 2 Änderungen“ und darunter, was passiert ist (`tun`).
+ */
 export function besuchText(b, art = 'fragmal') {
   const zeit = b.von === b.bis ? b.von : `${b.von}–${b.bis}`;
-  if (art === 'sachen') return { zeit, text: b.ms1 > b.ms0 ? `${spielDauer(offenSekunden(b))} offen` : 'kurz geöffnet' };
+  if (art === 'sachen') {
+    const n = aenderungenIn(b);
+    const offen = b.ms1 > b.ms0 ? `${spielDauer(offenSekunden(b))} offen` : 'kurz geöffnet';
+    return { zeit, text: `${offen}${n ? ` · ${mehrzahl(n, 'Änderung', 'Änderungen')}` : ''}`, tun: tunZeilen(b) };
+  }
   if (art === 'saga') {
     const weiter = weiterText(b.start, b.ende);
     return { zeit, text: `${spielDauer(b.sekunden)} gespielt${weiter ? ` · ${weiter}` : ''}` };
@@ -194,9 +256,10 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
       const fragen = imFenster.reduce((s, b) => s + b.fragen, 0);
       const sekunden = imFenster.reduce((s, b) => s + b.sekunden, 0);
       const offen = imFenster.reduce((s, b) => s + offenSekunden(b), 0);
+      const geaendert = imFenster.reduce((s, b) => s + aenderungenIn(b), 0);
       ueberblick.push(saga
         ? `In 14 Tagen: ${mal(imFenster.length)} gespielt an ${mehrzahl(tage, 'Tag', 'Tagen')}, zusammen ${spielDauer(sekunden)}`
-        : sachen ? `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}${offen ? `, zusammen ${spielDauer(offen)} offen` : ''}`
+        : sachen ? `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}${offen ? `, zusammen ${spielDauer(offen)} offen` : ''}${geaendert ? `, ${mehrzahl(geaendert, 'Änderung', 'Änderungen')}` : ''}`
         : `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}, ${fragen ? mehrzahl(fragen, 'Frage', 'Fragen') : 'keine Frage'}`);
       const zaehler = new Map();
       imFenster.forEach((b) => zaehler.set(tageszeit(b.stunde), (zaehler.get(tageszeit(b.stunde)) || 0) + 1));
@@ -209,22 +272,24 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
     for (const b of alle) {
       let t = tage.at(-1);
       if (!t || t.tag !== b.tag) {
-        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0, sekunden: 0, offen: 0 };
+        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0, sekunden: 0, offen: 0, geaendert: 0 };
         tage.push(t);
       }
       t.besuche.push(besuchText(b, art));
       t.fragen += b.fragen;
       t.sekunden += b.sekunden;
       t.offen += offenSekunden(b);
+      t.geaendert += aenderungenIn(b);
     }
     tage.forEach((t) => {
       t.summe = saga
         ? `${mal(t.besuche.length)} gespielt · ${spielDauer(t.sekunden)}`
-        : sachen ? `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.offen ? `${spielDauer(t.offen)} offen` : 'kurz geöffnet'}`
+        : sachen ? `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.offen ? `${spielDauer(t.offen)} offen` : 'kurz geöffnet'}${t.geaendert ? ` · ${mehrzahl(t.geaendert, 'Änderung', 'Änderungen')}` : ''}`
         : `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.fragen ? mehrzahl(t.fragen, 'Frage', 'Fragen') : 'nur geöffnet'}`;
       delete t.fragen;
       delete t.sekunden;
       delete t.offen;
+      delete t.geaendert;
     });
     return { wer, zuletzt: { tag: letzter.tag, uhr: letzter.uhr }, ueberblick, stunden, tage: tage.reverse() };
   }).filter(Boolean)

@@ -190,3 +190,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .stunden i.an { background: var(--haupt); opacity: calc(.35 + .65 * var(--anteil, 1)); }
 .stunden-fuss { display: grid; grid-template-columns: repeat(4, 1fr); font-size: .78rem; color: var(--leise); margin-bottom: 4px; }
 .eintraege.besuche li { grid-template-columns: 7.4em 1fr; }
+/* a16: was in der Sachen-App passiert, unter dem Besuch */
+.eintraege .tun { list-style: none; padding: 0; margin: 4px 0 2px; border-left: 2px solid var(--linie); padding-left: 8px; }
+.eintraege .tun li { grid-template-columns: 3.2em 1fr; padding: 1px 0; font-size: .88rem; }

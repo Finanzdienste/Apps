@@ -39,9 +39,10 @@ export const APPS = [
   {
     // a13: Amys Sachen-App (unter Boxenstopp, eigene App auf dem Handy). Bis
     // dahin zählten ihre Änderungen bei Boxenstopp mit. Seit a15 meldet sie
-    // selbst, wann sie offen ist (Sachen v27, sachen_zeiten).
+    // selbst, wann sie offen ist (Sachen v27, sachen_zeiten), seit a16 nach
+    // „Okay“ auch, was darin passiert (Sachen v29, sachen_tun).
     id: 'sachen', name: 'Sachen', pfad: '../Boxenstopp/sachen/', farbe: '#E0457F',
-    quelle: 'wann die Sachen-App offen ist (die App selbst, ab Sachen v27) und wer dort etwas ändert (aus deinem Boxenstopp)',
+    quelle: 'wann die Sachen-App offen ist und – nach „Okay“ – was darin passiert (die App selbst, ab Sachen v27 und v29), wer dort etwas ändert (aus deinem Boxenstopp)',
     leer: 'Noch nichts angekommen. Die Sachen-App meldet ab Fassung v27, wann sie offen ist – das Handy holt sie beim nächsten Öffnen.',
   },
   {
@@ -395,8 +396,10 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
 
   // Sachen (a15): wann die App offen ist (sachen_zeiten, von der App selbst) –
   // aufklappbar wie die Uhrzeiten in Frag mal, mit dem Tipp ins Dashboard.
+  // Seit a16 dazu, was darin passiert (sachen_tun, nur nach „Okay“ in der App).
   const sa = apps.get('sachen');
-  sa.uhrBuecher = uhrzeiten(d.sachen_zeiten, heute, ab, 'sachen');
+  const sachenZeilen = [...(Array.isArray(d.sachen_zeiten) ? d.sachen_zeiten : []), ...(Array.isArray(d.sachen_tun) ? d.sachen_tun : [])];
+  sa.uhrBuecher = uhrzeiten(sachenZeilen, heute, ab, 'sachen');
   sa.uhrBuecher.forEach((u) => {
     const p = person('sachen', u.wer);
     u.tage.forEach((t) => merke(p, t.tag));

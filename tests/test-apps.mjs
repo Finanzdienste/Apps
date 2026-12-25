@@ -447,6 +447,56 @@ check(/'sachen_zeiten', coalesce\(\(/.test(sql) && /from sachen_nutzung n where 
 const lzSql = sql.slice(sql.indexOf('create or replace function sachen_lebenszeichen'));
 check(/on conflict \(geraet, eimer\) do nothing/.test(lzSql) && /interval '30 days'/.test(lzSql) && /\^\[a-z0-9\]\{16,40\}\$/.test(lzSql), 'sachen_lebenszeichen: nichts doppelt, nur 30 Tage zurück, Kennung geprüft');
 
+// --- Ohne Browser: was in der Sachen-App passiert (Meine Apps a16)
+// Tobi, 25.12.2026, mit einem Bild von „Uhrzeiten von Marielle“: „Kann man nicht machen dass ich genau sehen
+// kann was sie so macht?“ Nach „Okay“ in der App (Sachen v29) schickt apps_uebersicht sachen_tun. Erfunden.
+/** sachen_tun, wie apps_uebersicht sie schickt (UTC; Berlin = UTC + 1). */
+function sachenTun(heute) {
+  const t = (uhr, was, name = '', mehr = '', tag = vor(0, heute)) => ({ wer: 'Marielle', zeit: `${tag}T${uhr}+00:00`, was, name, mehr });
+  return [
+    t('17:01:00', 'alle'),
+    t('17:02:00', 'liste', 'Schuhe'),
+    t('17:03:00', 'sache', 'Rote Stiefel', 'Schuhe'),
+    t('17:03:30', 'sache', 'Rote Stiefel', 'Schuhe'), // dasselbe noch einmal: eine Zeile
+    t('17:05:00', 'geaendert', 'Rote Stiefel', 'Notiz, Foto'),
+    t('17:06:00', 'neu', 'Lederjacke', 'Jacken'),
+    t('17:08:00', 'weg', 'Alte Mütze', 'Mützen'),
+    t('17:09:00', 'liste_neu', 'Taschen'),
+    t('17:10:00', 'filter', 'Only', 'Marke'),
+    t('17:11:00', 'kaputt', 'gibt es nicht'), // unbekannt: zählt nicht als Zeile
+    t('12:00:00', 'sache', '<img src=x onerror=window.__boese7=1>', ''), // allein: ein eigener Besuch
+  ];
+}
+check(typeof U.tunText === 'function' && typeof U.tunZeilen === 'function', 'Sachen: tunText und tunZeilen gibt es');
+const tz = typeof U.tunText === 'function' ? U.uhrzeiten([...sachenZeiten(H), ...sachenTun(H)], H, fzAb, 'sachen') : [];
+const tzMar = tz.find((u) => u.wer === 'Marielle');
+const tzBesuch = tzMar ? tzMar.tage[0].besuche.find((b) => b.zeit === '18:00–18:12') : null;
+const tzZeilen = tzBesuch && tzBesuch.tun ? tzBesuch.tun.map((z) => `${z.zeit} ${z.text}`) : [];
+check(tzZeilen.join(' | ') === '18:01 alle Listen angesehen | 18:02 Liste „Schuhe“ geöffnet | 18:03 „Rote Stiefel“ angesehen · Schuhe | 18:05 „Rote Stiefel“ geändert: Notiz, Foto | 18:06 neu: „Lederjacke“ · Jacken | 18:08 „Alte Mütze“ gelöscht · Mützen | 18:09 Liste „Taschen“ angelegt | 18:10 Marke „Only“ angesehen',
+  `Sachen: unter dem Besuch, was passiert ist – mit Uhrzeit, Doppeltes einmal, Unbekanntes nicht (${tzZeilen.join(' | ')})`);
+check(tzBesuch && tzBesuch.text === '12 Min. offen · 4 Änderungen', `Sachen: der Besuch zählt die Änderungen (${tzBesuch && tzBesuch.text})`);
+check(tzMar && tzMar.ueberblick.join(' | ') === 'Zuletzt heute um 18:12 | In 14 Tagen: 3 Besuche an 2 Tagen, zusammen 12 Min. offen, 4 Änderungen | Nach Tageszeit: morgens 1 · mittags 1 · abends 1',
+  `Sachen: Überblick mit Änderungen, ein Schritt ohne Lebenszeichen ist ein eigener Besuch (${tzMar && tzMar.ueberblick.join(' | ')})`);
+check(tzMar && tzMar.tage[0].summe === '2 Besuche · 12 Min. offen · 4 Änderungen', `Sachen: je Tag mit Änderungen (${tzMar && tzMar.tage[0].summe})`);
+const tzAllein = tzMar ? tzMar.tage[0].besuche.find((b) => b.zeit === '13:00') : null;
+check(tzAllein && tzAllein.text === 'kurz geöffnet' && tzAllein.tun.length === 1 && tzAllein.tun[0].text === '„<img src=x onerror=window.__boese7=1>“ angesehen', 'Sachen: der Name bleibt Text (die Ansicht setzt ihn mit esc)');
+const vieleTun = Array.from({ length: 50 }, (_, i) => ({ uhr: '10:00', was: 'liste', name: `Liste ${i}` }));
+const viele = typeof U.tunZeilen === 'function' ? U.tunZeilen({ tun: vieleTun }) : [];
+check(viele.length === 40 && viele.at(-1).text === '+ 11 weitere' && viele[38].text === 'Liste „Liste 38“ geöffnet', `Sachen: höchstens 40 Zeilen je Besuch, dann „+ N weitere“ (${viele.length}, ${viele.at(-1) && viele.at(-1).text})`);
+check(U.uhrzeiten(sachenZeiten(H), H, fzAb, 'sachen')[0].tage[0].besuche.every((b) => Array.isArray(b.tun) && !b.tun.length), 'Sachen: ohne „Okay“ (kein sachen_tun) bleibt es bei den Uhrzeiten');
+const mitTun = M.auswerten({ ...zahlen(H), sachen_zeiten: sachenZeiten(H), sachen_tun: sachenTun(H) }, H).find((a) => a.id === 'sachen');
+const mitTunMar = mitTun.uhrBuecher.find((u) => u.wer === 'Marielle');
+check(mitTunMar && mitTunMar.tage[0].besuche.some((b) => b.tun && b.tun.length === 8), 'auswerten: sachen_tun kommt zu den Uhrzeiten von Marielle');
+check(M.auswerten({ heute: H, sachen_tun: 'kaputt' }, H).find((a) => a.id === 'sachen').uhrBuecher.length === 0, 'auswerten: kaputtes sachen_tun bricht nichts');
+const tunSql = sql.slice(sql.indexOf('create or replace function sachen_tun_melden'));
+check(/'sachen_tun', coalesce\(\(/.test(sql) && /from sachen_tun where zeit >= ab order by zeit desc limit 3000/.test(sql)
+  && /create table if not exists sachen_tun \(/.test(sql) && /alter table sachen_tun enable row level security/.test(sql)
+  && /grant execute on function sachen_tun_melden\(text, text, jsonb\) to anon/.test(sql) && /grant execute on function sachen_tun_loeschen\(text\) to anon/.test(sql),
+  'apps_uebersicht schickt sachen_tun; sachen_tun_melden nimmt an, sachen_tun_loeschen löscht („Lieber nicht“)');
+check(/on conflict \(geraet, nr\) do nothing/.test(tunSql) && /interval '30 days'/.test(tunSql) && /t\.was in \('alle', 'liste', 'sache', 'filter', 'neu', 'geaendert', 'weg', 'liste_neu', 'liste_geaendert', 'liste_weg'\)/.test(tunSql)
+  && /, 80\) name/.test(tunSql) && /, 120\) mehr/.test(tunSql),
+  'sachen_tun_melden: nichts doppelt, nur 30 Tage zurück, nur bekannte Arten, Namen gekürzt');
+
 const mitSaga = M.auswerten({ ...benannt(H), saga: sagaStaende(H), saga_zeiten: sagaZeiten(H) }, H);
 const sg = mitSaga.find((a) => a.id === 'saga');
 const amySg = sg.leute.find((p) => p.name === 'Amy');
@@ -511,7 +561,7 @@ async function kontext() {
     }
     const antwort = modusFz ? benannt(heute) : zahlen(heute);
     if (modusFz) antwort.fragmal_zeiten.forEach((z) => { if (z.konto === 3) z.wer = '<img src=x onerror="window.__boese5=1">Lea'; });
-    if (modusFz) Object.assign(antwort, { saga: sagaStaende(heute), saga_zeiten: sagaZeiten(heute), sachen_zeiten: sachenZeiten(heute) });
+    if (modusFz) Object.assign(antwort, { saga: sagaStaende(heute), saga_zeiten: sagaZeiten(heute), sachen_zeiten: sachenZeiten(heute), sachen_tun: sachenTun(heute) });
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(antwort) });
   });
   return ctx;
@@ -631,15 +681,21 @@ check(await sgKarte.locator('a[href="../Saga/"]').count() === 1, 'Saga: „Öffn
 check(await page.evaluate(() => !window.__boese6) && (await sgKarte.innerText()).includes('<img src=x'), 'Saga: der Name der Heldin steht als Text da, nicht als HTML');
 // Sachen (a15): wann die App offen ist, zugeklappt je Person
 const xzKarte = page.locator('article[data-app="sachen"]');
-const xzErwartet = U.uhrzeiten(sachenZeiten(heute), heute, M.letzteTage(heute)[0], 'sachen');
+const xzErwartet = U.uhrzeiten([...sachenZeiten(heute), ...sachenTun(heute)], heute, M.letzteTage(heute)[0], 'sachen');
 const xzSummaries = await xzKarte.locator('details.uhrzeiten > summary').allTextContents();
-check(xzSummaries.join() === xzErwartet.map((u) => `Uhrzeiten von ${u.wer}`).join() && !(await xzKarte.locator('details.uhrzeiten').first().evaluate((d) => d.open)),
-  `Sachen: „Uhrzeiten von …“ je Person, zugeklappt (${xzSummaries.join(', ')})`);
+check(xzSummaries.join() === xzErwartet.map((u) => (u.wer === 'Marielle' ? 'Was Marielle macht' : `Uhrzeiten von ${u.wer}`)).join() && !(await xzKarte.locator('details.uhrzeiten').first().evaluate((d) => d.open)),
+  `Sachen: „Was Marielle macht“ (mit sachen_tun), sonst „Uhrzeiten von …“, zugeklappt (${xzSummaries.join(', ')})`);
 const marZeile = await xzKarte.locator('.leute li', { hasText: 'Marielle' }).first().textContent();
 check(marZeile.includes(`zuletzt um ${xzErwartet[0].zuletzt.uhr}`) && marZeile.includes('Eingetragenes ansehen'), `Sachen: Marielle mit Uhrzeit und dem Tipp ins Dashboard (${marZeile.replace(/\s+/g, ' ').trim()})`);
 await xzKarte.locator('details.uhrzeiten > summary').first().click();
 const xzText = await xzKarte.locator('details.uhrzeiten').first().innerText();
 check(xzErwartet[0].ueberblick.every((z) => xzText.includes(z)) && xzText.includes('12 Min. offen') && xzText.includes('kurz geöffnet'), 'Sachen aufgeklappt: Überblick und je Besuch, wie lange offen');
+check(xzText.includes('„Rote Stiefel“ geändert: Notiz, Foto') && xzText.includes('neu: „Lederjacke“ · Jacken') && await xzKarte.locator('details.uhrzeiten').first().locator('ul.tun li').count() === 9,
+  'Sachen aufgeklappt (a16): unter dem Besuch, was Marielle gemacht hat');
+check(await page.evaluate(() => !window.__boese7) && xzText.includes('<img src=x'), 'Sachen: Namen aus sachen_tun stehen als Text da, nicht als HTML');
+const amyXz = await xzKarte.locator('details.uhrzeiten', { hasText: 'Uhrzeiten von Amy' }).first();
+await amyXz.locator('summary').click();
+check((await amyXz.innerText()).includes('sobald Amy dort „Okay“ gesagt hat'), 'Sachen: ohne sachen_tun steht, wann es mehr gibt');
 check(await xzKarte.locator('details.uhrzeiten').first().getAttribute('data-key') === `xz:${xzErwartet[0].wer}`, 'Sachen: eigener Schlüssel fürs Aufgeklappt-Bleiben');
 check(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'mit den Uhrzeiten kein Wischen zur Seite');
 modusFz = false;

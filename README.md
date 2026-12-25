@@ -15,6 +15,57 @@ Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
 
+## Was Marielle in der Sachen-App macht (a16, 25.12.2026)
+
+> Tobi, 25.12.2026 (mit einem Bild von „Uhrzeiten von Marielle“): *„Kann man
+> nicht machen dass ich genau sehen kann was sie so macht?“*
+
+**Vorher (a15):** nur, wann die Sachen-App offen war und wie lange. Was sie
+eingetragen hat, zeigt das Boxenstopp-Dashboard („Eingetragenes ansehen“,
+a14) – aber nicht, wann sie was angesehen oder geändert hat.
+
+**Jetzt fragt die Sachen-App einmal** (Boxenstopp `sachen/tun.js`, Sachen
+v29): „Darf Tobi sehen, was du hier machst?“ – mit „Okay“ und „Lieber
+nicht“, später unten auf der Seite unter „Was Tobi sieht“. Sie wurde vorher
+nur informiert, dass Tobi die Uhrzeiten sieht; jede Bewegung in ihren Listen
+mitzuschreiben geht deutlich weiter als das, darum eine Frage statt eines
+Hinweises (wie bei Uwes Essen, a5). Erst nach „Okay“ schickt die App an
+`sachen_tun_melden`:
+- wohin sie geht: alle Listen, eine Liste, eine Sache (mit Liste), eine
+  Marke, ein Tag oder ein Laden;
+- was sie anlegt, ändert oder löscht – Listen und Sachen mit Namen, bei
+  „geändert“ nur welche Felder („Notiz, Foto“), nie deren Inhalt;
+- nie den Text einer Notiz und nie, wonach sie sucht.
+
+Ohne Netz bleibt es auf dem Gerät und geht mit `online`, beim Zurückkommen
+und beim nächsten Start hinaus; jede Zeile hat eine zufällige Nummer, die
+Tabelle `sachen_tun` nimmt jede je Gerät nur einmal (gelöscht nach 60 Tagen).
+„Lieber nicht“ nach einem „Okay“ ruft `sachen_tun_loeschen` mit der Kennung
+des Geräts auf – dann ist auch weg, was Tobi schon hatte. Tobi selbst fragt
+die App nicht.
+
+**Auf der Karte:** `apps_uebersicht` schickt `sachen_tun` (60 Tage, die
+neuesten 3000). `js/modell.js` gibt sie mit `sachen_zeiten` zusammen an
+`uhrzeiten(…, 'sachen')` – sie zählen wie Zeitpunkte. Wer schon etwas
+geschickt hat, steht zugeklappt als „Was Marielle macht“: der Überblick mit
+Änderungen („In 14 Tagen: 3 Besuche an 2 Tagen, zusammen 12 Min. offen,
+4 Änderungen“), je Tag „2 Besuche · 12 Min. offen · 4 Änderungen“, und unter
+jedem Besuch die Zeilen mit Uhrzeit („18:02 Liste „Schuhe“ geöffnet“,
+„18:05 „Rote Stiefel“ geändert: Notiz, Foto“, „18:06 neu: „Lederjacke“ ·
+Jacken“). Was zweimal hintereinander gleich ist, steht einmal; mehr als 40
+Zeilen je Besuch: „+ N weitere“ (`tunText()`, `tunZeilen()` in
+`js/uhrzeiten.js`). Ohne `sachen_tun` bleibt es bei „Uhrzeiten von …“ mit dem
+Satz, dass es mehr gibt, sobald die Person „Okay“ gesagt hat. Namen stehen
+als Text da (`esc()`).
+
+**Datenbank:** Migration `meine_apps_a16_sachen_tun` (Tabelle `sachen_tun`
+mit RLS, `sachen_tun_melden`, `sachen_tun_loeschen`, `apps_uebersicht`).
+
+**Geprüft:** `tests/test-apps.mjs` (Node: Zeilen, Doppeltes, Unbekanntes,
+„+ N weitere“, Überblick, SQL; Browser: „Was Marielle macht“, die Zeilen
+unter dem Besuch, ein Name mit HTML bleibt Text, der Satz bei Amy) – gegen
+a15 rot. Die App-Seite in Boxenstopp: `tests/test-sachen-tun.mjs`.
+
 ## Wann die Sachen-App offen ist (a15, 21.12.2026)
 
 > Tobi, 21.12.2026 (mit einem Bild der leeren Karte Sachen): *„Marielle war

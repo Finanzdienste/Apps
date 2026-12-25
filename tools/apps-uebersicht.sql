@@ -222,7 +222,14 @@ begin
     -- Minuten eine Zeile, der Name wie in boxenstopp_aktiv („Marielle“)
     'sachen_zeiten', coalesce((
       select jsonb_agg(jsonb_build_object('wer', initcap(n.wer), 'zeit', n.zeit) order by n.zeit)
-      from sachen_nutzung n where n.zeit >= ab), '[]'::jsonb)
+      from sachen_nutzung n where n.zeit >= ab), '[]'::jsonb),
+    -- Seit a16: was in der Sachen-App geöffnet, angelegt, geändert und gelöscht
+    -- wird (sachen_tun, unten) – nur, wer in der App „Okay“ gesagt hat; die
+    -- neuesten 3000 Zeilen
+    'sachen_tun', coalesce((
+      select jsonb_agg(jsonb_build_object('wer', initcap(t.wer), 'zeit', t.zeit, 'was', t.was, 'name', t.name,
+               'mehr', t.mehr) order by t.zeit)
+      from (select * from sachen_tun where zeit >= ab order by zeit desc limit 3000) t), '[]'::jsonb)
   );
 end $$;
 
@@ -459,3 +466,74 @@ begin
 end $$;
 revoke all on function sachen_lebenszeichen(text, text, jsonb) from public, anon, authenticated;
 grant execute on function sachen_lebenszeichen(text, text, jsonb) to anon;
+
+-- Meine Apps a16 (25.12.2026): was in der Sachen-App passiert.
+-- Tobi, mit einem Bild von „Uhrzeiten von Marielle“: „Kann man nicht machen
+-- dass ich genau sehen kann was sie so macht?“ Die Sachen-App (Boxenstopp-Repo,
+-- sachen/tun.js, Sachen v29) fragt einmal: „Darf Tobi sehen, was du hier
+-- machst?“ – erst nach „Okay“ schickt sie, was geöffnet wird (alle Listen, eine
+-- Liste, eine Sache, Marke/Tag/Laden) und was angelegt, geändert (nur welche
+-- Felder) oder gelöscht wird, mit dem Namen der Liste oder Sache. Nie Notizen,
+-- nie, wonach gesucht wird. „Lieber nicht“ (auch später unten auf der Seite)
+-- löscht, was schon da ist (sachen_tun_loeschen). Ohne Netz merkt sie es sich;
+-- doppelt kommt nichts an (je Gerät eine zufällige Nummer je Zeile).
+create table if not exists sachen_tun (
+  geraet text not null,
+  nr text not null,
+  wer text not null,
+  zeit timestamptz not null,
+  was text not null,
+  name text not null default '',
+  mehr text not null default '',
+  primary key (geraet, nr)
+);
+create index if not exists sachen_tun_zeit on sachen_tun (zeit);
+comment on table sachen_tun is 'Meine Apps a16: was in der Sachen-App geöffnet, angelegt, geändert und gelöscht wird – nur nach „Okay“ in der App. Lesen nur über apps_uebersicht(pass).';
+alter table sachen_tun enable row level security;
+revoke all on table sachen_tun from anon, authenticated;
+
+create or replace function sachen_tun_melden(p_geraet text, p_wer text, p_tun jsonb)
+returns integer
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  n integer;
+begin
+  if p_geraet is null or p_geraet !~ '^[a-z0-9]{16,40}$' then raise exception 'geraet'; end if;
+  if p_wer is null or p_wer !~ '^[a-zäöüß]{1,20}$' then raise exception 'wer'; end if;
+  if jsonb_typeof(p_tun) <> 'array' or jsonb_array_length(p_tun) > 300 then raise exception 'tun'; end if;
+  insert into sachen_tun (geraet, nr, wer, zeit, was, name, mehr)
+  select p_geraet, t.nr, p_wer, t.z, t.was, t.name, t.mehr
+  from (select x ->> 'nr' nr,
+               case when coalesce(x ->> 'zeit', '') ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$'
+                    then (x ->> 'zeit')::timestamptz end z,
+               x ->> 'was' was,
+               left(btrim(regexp_replace(coalesce(x ->> 'name', ''), '[[:cntrl:]]+', ' ', 'g')), 80) name,
+               left(btrim(regexp_replace(coalesce(x ->> 'mehr', ''), '[[:cntrl:]]+', ' ', 'g')), 120) mehr
+        from jsonb_array_elements(p_tun) x
+        where jsonb_typeof(x) = 'object') t
+  where t.nr ~ '^[a-z0-9]{8,24}$'
+    and t.was in ('alle', 'liste', 'sache', 'filter', 'neu', 'geaendert', 'weg', 'liste_neu', 'liste_geaendert', 'liste_weg')
+    and t.z is not null and t.z > now() - interval '30 days' and t.z < now() + interval '5 minutes'
+  on conflict (geraet, nr) do nothing;
+  get diagnostics n = row_count;
+  delete from sachen_tun where zeit < now() - interval '60 days';
+  return n;
+end $$;
+revoke all on function sachen_tun_melden(text, text, jsonb) from public, anon, authenticated;
+grant execute on function sachen_tun_melden(text, text, jsonb) to anon;
+
+-- „Lieber nicht“: alles von diesem Gerät weg (wer die zufällige Kennung kennt –
+-- nur das Gerät selbst)
+create or replace function sachen_tun_loeschen(p_geraet text)
+returns integer
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  n integer;
+begin
+  if p_geraet is null or p_geraet !~ '^[a-z0-9]{16,40}$' then raise exception 'geraet'; end if;
+  delete from sachen_tun where geraet = p_geraet;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function sachen_tun_loeschen(text) from public, anon, authenticated;
+grant execute on function sachen_tun_loeschen(text) to anon;
