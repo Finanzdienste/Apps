@@ -270,6 +270,20 @@ Ein **Besuch** ist, was am selben Tag weniger als 30 Minuten auseinanderliegt
 (`PAUSE_MIN`). Das Ende eines Besuchs ist die letzte Anfrage, nicht das
 Schließen der App – das sieht der Server nicht.
 
+**„Eigentlich hat sie die app eben benutzt“ (Tobi, 29.12.2026):** Auf der
+Karte stand „zuletzt am 27.12. um 14:43“. Die Übersicht war nicht veraltet –
+bei Supabase war in 24 Stunden keine Anfrage von Frag mal angekommen. „Beim
+Zurückkommen“ (oben) stand zwar da, war in Frag mal aber nie gebaut: Die App
+meldete sich nur beim Laden der Seite, nach einer Antwort und in den
+Einstellungen. Hält das Handy sie im Speicher und wird nur gelesen oder
+getippt, kam nichts. Behoben in Frag mal, nicht hier (Repo Finanzdienste/Amy,
+PR #27, Fassung 23): Meldung auch beim Zurückkommen und alle fünf Minuten,
+solange die App vorn ist und benutzt wird; ohne Netz gemerkt und mit ihrer
+Uhrzeit nachgetragen. Mehr Zeilen ändern hier nichts – sie fallen in
+denselben Besuch. Steht bei einer Person wieder ein alter Stand: zuerst in
+`fragmal_nutzung` und im Protokoll der Funktion `amy-chat` nachsehen, ob
+überhaupt etwas ankam.
+
 **Namen statt „Konto 1/2“:** Tabelle `fragmal_name` (Nutzer → Name), am 17.12.
 mit Amy und Tobi gefüllt. Die Nutzer-IDs stehen nur in der Datenbank, nie
 hier (der Test prüft, dass im SQL keine steht); ein neues Konto ohne Eintrag
