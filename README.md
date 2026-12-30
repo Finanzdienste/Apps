@@ -109,6 +109,9 @@ nachgestellt: Laden und Abschicken gehen, dieselbe Nummer zählt einmal, die
 vierte Sendung auf einen Bogen mit `hoechstens = 3` ist „voll“, eine fremde
 Frage und ein verschachtelter Wert werden abgelehnt, die Tabellen und
 `fragebogen_anlegen` sind gesperrt.
+Danach live mit einem Probe-Bogen durchgeklickt
+(GitHub Pages → Supabase): geladen, Folgefrage erschienen, abgeschickt, die
+Zeile stand in `fragebogen_antwort`; der Probe-Bogen ist wieder gelöscht.
 
 ## Was Marielle in der Sachen-App macht (a16, 25.12.2026)
 
