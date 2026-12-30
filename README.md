@@ -763,8 +763,9 @@ seit a6 `meineapps-…`, Symbole der anderen Apps in `meineapps-bilder`).
 (`Bauchbuch/sw.js`) löschen beim Aktivieren *alle* Vorräte außer dem eigenen –
 auf finanzdienste.github.io also auch die von Workout, Mahlzeit, Schilddrüse,
 Boxenstopp und den anderen Apps. `sw.js` füllt seinen Vorrat deshalb nach
-einem Seitenaufruf mit Netz neu, falls er fehlt. Behoben ist es erst, wenn die
-beiden nur noch ihre eigenen Vorräte wegräumen (offen, 25.11.).
+einem Seitenaufruf mit Netz neu, falls er fehlt. Beide räumen inzwischen nur
+noch ihre eigenen Vorräte weg (Body Check seit der Fassung 44, 30.12.). Am
+30.12. gesehen: Saga (`Saga/sw.js`) löscht noch alle – offen.
 
 ### Wer Uwe ist, steht nur in der Datenbank (27.11.2026)
 
