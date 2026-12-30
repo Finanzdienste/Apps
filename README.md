@@ -387,6 +387,12 @@ nachgestellt mit einem umbenannten `#inhalt`: „Lädt …“ und sonst nichts.
 - **Eingerichtet wird nur eine ganze Fassung** (`fuellen()`): erst alles holen,
   dann prüfen, dass Seite und Code zu `VERSION` gehören, dann ablegen. Läuft
   die Auslieferung noch, bleibt die alte Fassung.
+- **Fehlt die Seite im Vorrat, füllt er sich neu.** Eine andere App unter
+  derselben Adresse kann ihn weggeräumt haben, oder der Browser brauchte
+  Platz. a19 sah nur nach, ob es ihn gibt – war er leer wieder da, weil eben
+  noch eine Anfrage unterwegs war, blieb er leer. Behoben in a20, eine Stunde
+  später: In Boxenstopp war der Test ab und
+  zu rot.
 - **Handys mit einem Worker bis a18** bekommen die neue Seite noch von dem
   alten Worker. Das Skript ganz oben in `index.html` merkt das (im Vorrat
   liegt noch eine ältere Fassung) und zeigt die alte Seite, die zum alten Code

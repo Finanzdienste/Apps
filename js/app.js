@@ -19,7 +19,7 @@
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a19';
+export const FASSUNG = 'a20';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',

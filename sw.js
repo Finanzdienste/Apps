@@ -31,7 +31,7 @@
  * (tests/test-apps.mjs vergleicht alle drei).
  */
 
-const VERSION = 'a19';
+const VERSION = 'a20';
 const CACHE = `meineapps-${VERSION}`;
 const BILDER = 'meineapps-bilder';
 
@@ -115,19 +115,20 @@ self.addEventListener('fetch', (event) => {
 
   const seite = request.mode === 'navigate';
   const stueck = url.origin + url.pathname;
-  const vomNetz = () => frisch(request).then((res) => {
-    // Selbst heilen, falls eine andere App den Vorrat geräumt hat.
-    if (seite && gut(res)) event.waitUntil(caches.has(CACHE).then((da) => (da ? null : fuellen())).catch(() => null));
-    return res;
-  });
 
-  if (GEHOERT_DAZU.has(stueck)) {
-    event.respondWith(imVorrat(stueck).then((hit) => hit || vomNetz()));
+  // Bei einem Seitenaufruf ist gleich, was hinter ? steht; wer eine Datei mit ? holt, will sie frisch.
+  if (GEHOERT_DAZU.has(stueck) && (seite || !url.search)) {
+    event.respondWith(imVorrat(stueck).then((hit) => hit || frisch(request).then((res) => {
+      // Fehlt die Seite, ist der Vorrat weg (eine andere App im selben Ursprung hat ihn geräumt, oder der Browser
+      // brauchte Platz) oder leer wieder da (eine Anfrage war gerade unterwegs): neu füllen.
+      if (seite && gut(res)) event.waitUntil(fuellen().catch(() => null));
+      return res;
+    })));
     return;
   }
   if (seite) {
     const uebersicht = () => imVorrat('./index.html');
-    event.respondWith(vomNetz()
+    event.respondWith(frisch(request)
       .then((res) => (gut(res) ? res : uebersicht().then((hit) => hit || res)))
       .catch(() => uebersicht().then((hit) => hit || Response.error())));
     return;

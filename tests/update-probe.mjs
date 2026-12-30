@@ -25,6 +25,13 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+/**
+ * So startet der Browser für die Probe: ohne Weg nach draußen. Hier läuft die echte App mit echtem Worker, und
+ * manche schickt beim Öffnen von selbst etwas nach (eine offene Idee, die Nutzung, eine Sicherung) – aus einem
+ * Test käme das bei echten Leuten an. Einmal passiert, am 30.12.2026.
+ */
+export const OHNE_DRAUSSEN = { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] };
+
 /** Der Abruf eines Workers alter Bauart. `erneuern`: Er legte neue Dateien nebenbei einzeln in seinen Vorrat. */
 const alterAbruf = (erneuern) => `self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -42,7 +49,7 @@ const alterAbruf = (erneuern) => `self.addEventListener('fetch', (event) => {
 
 /**
  * @param {object} p
- * @param {import('playwright').Browser} p.browser
+ * @param {import('playwright').Browser} p.browser   mit OHNE_DRAUSSEN gestartet
  * @param {(ok: unknown, was: string) => void} p.check
  * @param {(port: number, maxAge: number, wurzel: string) => Promise<import('node:http').Server>} p.starte
  * @param {number} p.port
@@ -50,16 +57,22 @@ const alterAbruf = (erneuern) => `self.addEventListener('fetch', (event) => {
  * @param {string} [p.unter]   Ordner der App darin, mit Schrägstrich ('' = die Wurzel)
  * @param {string[]} p.teile   was von der App ausgeliefert wird
  * @param {string} p.vorrat    so heißt ihr Vorrat bis zur Nummer: 'workout-v'
- * @param {string} p.merker    unter diesem Schlüssel merkt sie sich die Fassung
  * @param {string} [p.code]    die Code-Datei, in der die Fassung steht
+ * @param {boolean} [p.schonImCode]  sie stand dort schon, bevor sie auch in der Seite stand
+ * @param {string} [p.fehlt]   eine Datei, ohne die sich der Worker nicht einrichtet
  * @param {{ id: string, in: string[] }} p.element  braucht der Code beim Start
  * @param {boolean} [p.erneuern]  der alte Worker legte Dateien nebenbei ab
+ * @param {(seite: string) => string} [p.alteSeite]  was an der Seite früher noch anders war
  * @param {(page: import('playwright').Page) => Promise<void>} [p.eintragen]  etwas, das jedes Update überstehen muss
  * @param {(page: import('playwright').Page) => Promise<boolean>} [p.nochDa]
  * @param {object} [p.kontext] für browser.newContext
  */
 export async function updateProbe(p) {
-  const { browser, check, port, projekt, unter = '', code = 'js/app.js', erneuern = false } = p;
+  const { browser, check, port, projekt, unter = '', code = 'js/app.js', erneuern = false, fehlt = 'manifest.webmanifest' } = p;
+  const pruefer = await browser.newContext();
+  const offen = await (await pruefer.newPage()).goto('https://github.com/').then(() => true, () => false);
+  await pruefer.close();
+  if (offen) throw new Error('Die Probe darf nicht ins Netz: Browser mit OHNE_DRAUSSEN starten.');
   const ort = mkdtempSync(path.join(tmpdir(), 'update-probe-'));
   const heute = readFileSync(path.join(projekt, unter, 'sw.js'), 'utf8').match(/const VERSION = '([a-z]+)(\d+)'/);
   const [jetzt, davor, naechste, danach] = [0, -1, 1, 2].map((n) => `${heute[1]}${Number(heute[2]) + n}`);
@@ -89,7 +102,10 @@ export async function updateProbe(p) {
     if (!alterBauart) return;
     aendere('index.html', (t) => t.replace(/<script>\n\/\*\n \* Seite und Code immer aus derselben Fassung[\s\S]*?<\/script>\n/, '')
       .replace(/<script>\n\/\* Erst loslegen, wenn feststeht[\s\S]*?<\/script>/, '<script type="module" src="js/app.js"></script>'));
-    aendere('js/app.js', (t) => `${t.replace(/if \(window\.SEITE\)[^\n]*\n/, '').replace(new RegExp(`[^\\n]*setItem\\('${p.merker}'[^\\n]*\\n`), '')}\nwindow.__probeAlt = '${fassung}';\n`);
+    if (p.alteSeite) aendere('index.html', p.alteSeite);
+    aendere('js/app.js', (t) => `${t.replaceAll('window.SEITE', 'window.__damals')}\nwindow.__probeAlt = '${fassung}';\n`);
+    // Wo der alte Worker nebenbei erneuerte, stand die Fassung noch in keiner Datei.
+    if (erneuern && !p.schonImCode) aendere(code, (t) => t.replace(/FASSUNG = '([^']+)'/, 'FASSUNG = `$1`'));
     aendere('sw.js', (t) => t.replace(/[^\n]*throw new Error\('zwei Fassungen gemischt'\);\n/, '').replace(/self\.addEventListener\('fetch'[\s\S]*?\n\}\);\n/, () => alterAbruf(erneuern)));
   }
 
@@ -167,8 +183,7 @@ export async function updateProbe(p) {
       await alt.close();
       liefere(jetzt);
       // Der neue Worker kommt nicht durch: Von ihm fehlt eine Datei.
-      const fehlt = path.join(ort, unter, 'manifest.webmanifest');
-      rmSync(fehlt);
+      rmSync(path.join(ort, unter, fehlt));
       const s = await ctx.newPage();
       const fehler = [];
       s.on('pageerror', (e) => fehler.push(e.message));
@@ -214,10 +229,17 @@ export async function updateProbe(p) {
       const d = await oeffne(ctx, danach);
       check(d.laeuft && !d.fehler.length && await steht(d.s, danach), `B: ganz ausgeliefert – ${danach} ist beim nächsten Öffnen da`);
 
-      // Räumt eine andere App im selben Ursprung den Vorrat weg, füllt ihn der nächste Aufruf wieder.
-      await d.s.evaluate(() => caches.keys().then((k) => Promise.all(k.map((x) => caches.delete(x)))));
-      await d.s.reload();
-      check(await steht(d.s, danach), 'B: ein weggeräumter Vorrat füllt sich von selbst wieder');
+      // Räumt eine andere App im selben Ursprung den Vorrat weg, füllt ihn der nächste Aufruf wieder – auch wenn ihn
+      // eine Anfrage, die gerade unterwegs war, leer wieder angelegt hat.
+      for (const leer of [false, true]) {
+        await d.s.evaluate(async ({ v, wieder }) => {
+          const namen = await caches.keys();
+          for (const k of namen) await caches.delete(k);
+          if (wieder) await caches.open(namen.find((k) => k.startsWith(v)));
+        }, { v: p.vorrat, wieder: leer });
+        await d.s.reload();
+        check(await steht(d.s, danach), leer ? 'B: … auch einer, der leer wieder da ist' : 'B: ein weggeräumter Vorrat füllt sich von selbst wieder');
+      }
       await d.s.close();
 
       await new Promise((fertig) => { server.closeAllConnections(); server.close(fertig); });
@@ -237,6 +259,7 @@ export async function updateProbe(p) {
       const ctx = await neuesGeraet();
       const erst = await oeffne(ctx, jetzt);
       await steht(erst.s, jetzt);
+      if (p.eintragen) await p.eintragen(erst.s);
       await erst.s.close();
       liefere(naechste);
       aendere('js/app.js', (t) => `throw new Error('probe: läuft nicht an');\n${t}`);
