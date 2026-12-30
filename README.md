@@ -364,6 +364,47 @@ Karte Sachen, ihre Tage nicht mehr bei Boxenstopp, der leere Fall, der
 Hinweis bei altem Stand, die Karte im Browser. In Boxenstopp:
 `tests/test-aktiv.mjs`.
 
+## Seite und Code aus einer Fassung (a19, 30.12.2026)
+
+> Claude, 30.12.2026, nach Tutto t6: *„‚Meine Apps‘ holt Updates noch auf
+> dieselbe anfällige Art, deine anderen Apps vermutlich auch. Soll ich das
+> dort auch beheben?“* – Tobi: *„Jo“*
+
+**Vorher:** Der Worker holte die Seite frisch vom Netz, den Code aber aus
+seinem Vorrat. Beim ersten Öffnen nach einem Update lief also die neue Seite
+mit dem alten Code, bis der neue Worker übernahm und die App neu lud. Hieß in
+der neuen Seite etwas anders, das der alte Code beim Start braucht, brach er
+ab, bevor er überhaupt auf den neuen Worker hörte: Die App blieb stehen, bis
+man sie ein zweites Mal öffnete. In Tutto ist genau das passiert (t4). Hier
+nachgestellt mit einem umbenannten `#inhalt`: „Lädt …“ und sonst nichts.
+
+**Jetzt** kommt beides immer aus derselben Fassung:
+
+- **`sw.js` liefert auch die Seite aus dem Vorrat.** Die App geht dadurch auch
+  bei schlechtem Netz sofort auf. Neue Fassungen kommen wie bisher von
+  selbst: Der Browser sieht beim Öffnen nach, der neue Worker richtet sich im
+  Hintergrund ein, die Seite lädt einmal neu.
+- **Eingerichtet wird nur eine ganze Fassung** (`fuellen()`): erst alles holen,
+  dann prüfen, dass Seite und Code zu `VERSION` gehören, dann ablegen. Läuft
+  die Auslieferung noch, bleibt die alte Fassung.
+- **Handys mit einem Worker bis a18** bekommen die neue Seite noch von dem
+  alten Worker. Das Skript ganz oben in `index.html` merkt das (im Vorrat
+  liegt noch eine ältere Fassung) und zeigt die alte Seite, die zum alten Code
+  gehört, bis der neue Worker übernimmt. Es muss stehen bleiben: Wer die App
+  lange nicht geöffnet hat, kommt mit einem alten Worker zurück.
+- **Sicherheitsnetz:** Läuft eine Fassung gar nicht an, lädt die Seite von
+  selbst neu, sobald die nächste da ist. Läuft sie, entscheidet die App selbst
+  (nicht, während jemand das Passwort tippt).
+
+Die Fassung steht damit an drei Stellen: `VERSION` in `sw.js`, `FASSUNG` in
+`js/app.js` und oben in `index.html`. Der Fragebogen (`frage/`) ist nicht
+betroffen: Sein Worker holt Seite und Code beide zuerst vom Netz.
+
+Test: `tests/test-update.mjs` spielt Updates mit echtem Worker – von einem
+Worker alter Bauart, von a19 auf die nächste Fassung, eine halbe Auslieferung,
+ein weggeräumter Vorrat, ohne Netz, eine Fassung, die nicht anläuft. Gegen a18
+rot. `tests/update-probe.mjs` ist in allen Repos dieselbe Datei.
+
 ## Neue Fassung kommt von selbst (a12, 18.12.2026)
 
 > Tobi, 18.12.2026, kurz nach a11: *„Ich seh noch nichts in der Master
@@ -644,15 +685,16 @@ In Boxenstopp geprüft in `tests/test-aktiv.mjs`:
 | `tools/fragebogen.sql` | Tabellen und Funktionen des Fragebogens (`fragebogen_laden`, `fragebogen_antworten`, `fragebogen_anlegen`) |
 | `tools/apps-icons.mjs` | die PNG-Symbole aus `icon.svg` |
 | `tests/test-apps.mjs` | der Test (Supabase gespielt, Server wirklich aus) |
+| `tests/test-update.mjs`, `tests/update-probe.mjs` | spielt Updates auf eine neue Fassung mit echtem Worker (a19) |
 | `tests/test-frage.mjs` | der Test des Fragebogens (ebenso) |
 
-**Eine neue Fassung:** `VERSION` in `sw.js` und `FASSUNG` in `js/app.js`
-zusammen hochzählen. **Eine neue App oder Quelle** kommt in `APPS` in
+**Eine neue Fassung:** `VERSION` in `sw.js`, `FASSUNG` in `js/app.js` und die
+Fassung oben in `index.html` zusammen hochzählen. **Eine neue App oder Quelle** kommt in `APPS` in
 `js/modell.js` und in die SQL-Funktion. Der Fragebogen zählt für sich:
 `VERSION` in `frage/sw.js` und `FASSUNG` in `frage/frage.js` (f1, f2, …).
 
 **Testen:**
-- `npm ci`, dann `npm test` (`tests/test-apps.mjs`, danach `tests/test-frage.mjs`) und `npm run lint`.
+- `npm ci`, dann `npm test` (`tests/test-apps.mjs`, `tests/test-update.mjs`, `tests/test-frage.mjs`) und `npm run lint`.
 - Playwright 1.56.1 braucht sein Chromium (`npx playwright install chromium`).
 
 Die Tabellen und Funktionen der anderen Apps (`mahlzeit_essen` in Workout
@@ -912,8 +954,8 @@ Rechte und Aufrufer bleiben dabei, wie sie sind. Das Passwort selbst gehört in
 kein Repo, keine Notiz und keine Datei. Unter dem Passwortfeld von *Meine Apps*
 steht deshalb: „Vergessen? Sag Claude Bescheid – es setzt ein neues.“
 
-Eine neue Fassung der Seite: `VERSION` in `sw.js` und `FASSUNG` in
-`js/app.js` zusammen hochzählen; die Symbole kommen aus
+Eine neue Fassung der Seite: `VERSION` in `sw.js`, `FASSUNG` in `js/app.js`
+und die Fassung in `index.html` zusammen hochzählen; die Symbole kommen aus
 `node tools/apps-icons.mjs`.
 
 Geprüft in `tests/test-apps.mjs` (Supabase gespielt, Server wirklich aus):

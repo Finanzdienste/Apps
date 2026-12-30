@@ -19,7 +19,7 @@
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a18';
+export const FASSUNG = 'a19';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',
@@ -391,3 +391,11 @@ if ('serviceWorker' in navigator) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') nachNeuemSehen(); });
   window.addEventListener('online', nachNeuemSehen);
 }
+
+/*
+ * Bis hierher gekommen: Diese Fassung läuft. Damit weiß index.html beim
+ * nächsten Start, dass Seite und Code zusammenpassen, und dass die App selbst
+ * entscheidet, wann sie für eine neue Fassung neu lädt.
+ */
+if (window.SEITE) window.SEITE.laeuft = true;
+try { localStorage.setItem('apps.fassung', FASSUNG); } catch { /* dann sieht sie eben jedes Mal nach */ }

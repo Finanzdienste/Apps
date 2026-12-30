@@ -4,8 +4,8 @@
  * Tobi, 25.11.2026: „Können wir mir nicht mal ne masterübersicht aus allen
  * meinen Apps bauen damit ich seh ob die genutzt werden?“
  *
- * Erst ohne Browser: Jede Datei steht im Vorrat (apps/sw.js), FASSUNG passt zu
- * VERSION, das Manifest gilt für /Apps/. Dann das Rechnen
+ * Erst ohne Browser: Jede Datei steht im Vorrat (sw.js), FASSUNG passt zu
+ * VERSION und zur Seite, das Manifest gilt für /Apps/. Dann das Rechnen
  * (apps/js/modell.js) mit erfundenen Zahlen, wie sie apps_uebersicht()
  * schickt. Dann im Browser, Supabase gespielt, mit eigenem Server, der
  * wirklich ausgeht (Playwrights Offline-Schalter schneidet den Service Worker
@@ -43,6 +43,8 @@ const tot = shell.filter((f) => f && !existsSync(path.join(ORDNER, f)));
 check(!tot.length, `jeder Eintrag in SHELL gibt es als Datei${tot.length ? ` – nicht da: ${tot.join(', ')}` : ''}`);
 const fassung = readFileSync(path.join(ORDNER, 'js', 'app.js'), 'utf8').match(/export const FASSUNG = '([^']+)'/)?.[1];
 check(fassung === version, `FASSUNG in js/app.js (${fassung}) = VERSION in sw.js (${version})`);
+const seitenFassung = readFileSync(path.join(ORDNER, 'index.html'), 'utf8').match(/var SEITE = \{ fassung: '([^']+)'/)?.[1];
+check(seitenFassung === version, `die Fassung oben in index.html (${seitenFassung}) = VERSION in sw.js (${version})`);
 const manifest = JSON.parse(readFileSync(path.join(ORDNER, 'manifest.webmanifest'), 'utf8'));
 check(manifest.icons.every((i) => existsSync(path.join(ORDNER, i.src))), 'jedes Symbol aus dem Manifest gibt es');
 check(manifest.start_url === '.' && manifest.scope === '.' && manifest.lang === 'de' && manifest.id === '/Apps/', 'Manifest: deutsch, Kennung /Apps/, startet und gilt im eigenen Ordner');
@@ -905,12 +907,14 @@ await ctx2.close();
   const ersetze = (datei, alt, neu) => writeFileSync(path.join(kopie, datei), readFileSync(path.join(kopie, datei), 'utf8').replace(alt, neu));
   ersetze('sw.js', `const VERSION = '${version}'`, "const VERSION = 'neu1'");
   ersetze('js/app.js', `export const FASSUNG = '${fassung}'`, "export const FASSUNG = 'neu1'");
+  ersetze('index.html', `fassung: '${fassung}'`, "fassung: 'neu1'");
   await p3.evaluate(() => { window.__nochDieAlte = true; document.dispatchEvent(new Event('visibilitychange')); });
   const neuGeladen = await p3.waitForFunction(() => !window.__nochDieAlte, null, { timeout: 15000 }).then(() => true).catch(() => false);
   check(neuGeladen && await fassungJetzt() === 'neu1', 'zurück in der App: die neue Fassung kommt von selbst, ohne zweimal öffnen');
   // … aber nicht, während das Passwort getippt wird
   ersetze('sw.js', "const VERSION = 'neu1'", "const VERSION = 'neu2'");
   ersetze('js/app.js', "export const FASSUNG = 'neu1'", "export const FASSUNG = 'neu2'");
+  ersetze('index.html', "fassung: 'neu1'", "fassung: 'neu2'");
   await p3.fill('#pass', 'halb getippt');
   await p3.evaluate(async () => { window.__nochDieAlte = true; await (await navigator.serviceWorker.getRegistration()).update(); });
   await p3.waitForFunction(() => caches.has('meineapps-neu2'), null, { timeout: 15000 }).catch(() => {});

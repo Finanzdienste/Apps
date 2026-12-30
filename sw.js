@@ -2,27 +2,36 @@
  * Service Worker von „Meine Apps“ – die Übersicht geht auch ohne Netz auf.
  *
  * Liegt in /Apps/ (Repo Finanzdienste/Apps), sein Geltungsbereich ist genau
- * dieser Ordner. Gebaut wie mahlzeit/sw.js im Repo Workout:
+ * dieser Ordner.
  *
- *   Seitenaufrufe   erst Netz, ohne Netz der Vorrat.
- *   Alles andere    aus dem Vorrat, nur was dort fehlt vom Netz.
+ *   Die Fassung (SHELL)   Seite wie Code nur aus dem Vorrat dieser Fassung;
+ *                         vom Netz nur, wenn der Vorrat weg ist.
+ *   Andere Seiten hier    erst Netz, ohne Netz die Übersicht.
  *
- * Den Vorrat der Seite füllt nur die Installation (nie ein Abruf), damit sich
- * keine zwei Fassungen mischen. Dazu ein zweiter Vorrat für die Symbole der
- * anderen Apps (meineapps-bilder): die gehören zu keiner Fassung, er füllt
- * sich beim ersten Ansehen. Bis a5 hießen die Vorräte apps-…; die räumt der
- * alte Worker unter /Workout/apps/ beim Abmelden selbst weg.
+ * Seite und Code kommen damit immer aus derselben Fassung. Bis a18 kam die
+ * Seite frisch vom Netz und nur der Code aus dem Vorrat: Beim ersten Öffnen
+ * nach einem Update lief die neue Seite mit dem alten Code (README „Seite und
+ * Code aus einer Fassung“; so ist es in Tutto am 30.12.2026 aufgefallen).
  *
- * Zwei Apps im selben Ursprung (Frag mal, Body Check) räumen beim Update alle
- * fremden Vorräte weg. Deshalb heilt sich dieser selbst: Fehlt er nach einem
+ * Den Vorrat füllt nur die Installation, nie ein Abruf – und nur ganz: Fehlt
+ * eine Datei oder passen Seite und Code nicht zu VERSION (die Auslieferung
+ * läuft noch), bleibt der alte Worker, und der Browser versucht es wieder.
+ * Dazu ein zweiter Vorrat für die Symbole der anderen Apps
+ * (meineapps-bilder): die gehören zu keiner Fassung, er füllt sich beim
+ * ersten Ansehen. Bis a5 hießen die Vorräte apps-…; die räumt der alte Worker
+ * unter /Workout/apps/ beim Abmelden selbst weg.
+ *
+ * Andere Apps im selben Ursprung haben beim Update schon alle fremden Vorräte
+ * weggeräumt. Deshalb heilt sich dieser selbst: Fehlt er bei einem
  * Seitenaufruf mit Netz, füllt der Worker ihn neu. Die Zahlen selbst liegen im
  * localStorage der Seite und sind davon nicht betroffen.
  *
  * VERSION bei jeder Änderung an einer Datei aus SHELL hochzählen; dieselbe
- * Fassung steht als FASSUNG in js/app.js (tests/test-apps.mjs vergleicht beide).
+ * Fassung steht als FASSUNG in js/app.js und oben in index.html
+ * (tests/test-apps.mjs vergleicht alle drei).
  */
 
-const VERSION = 'a18';
+const VERSION = 'a19';
 const CACHE = `meineapps-${VERSION}`;
 const BILDER = 'meineapps-bilder';
 
@@ -43,18 +52,41 @@ const SHELL = [
   './manifest.webmanifest',
 ];
 
+const GEHOERT_DAZU = new Set(SHELL.map((url) => new URL(url, self.location).href));
+/* Darin steht die Fassung als Text; daran erkennt fuellen(), dass alles aus derselben Auslieferung ist. */
+const MIT_FASSUNG = ['./', './index.html', './js/app.js'];
+
 /* Am Zwischenspeicher des Browsers vorbei: GitHub Pages gibt zehn Minuten Haltbarkeit. */
 const frisch = (eingabe) => fetch(new Request(eingabe, { cache: 'reload' }));
+const gut = (res) => res && res.ok && !res.redirected && res.type === 'basic';
 
-function fuellen() {
-  return caches.has(CACHE).then((schonDa) => caches.open(CACHE)
-    .then((cache) => Promise.all(SHELL.map((url) => frisch(url).then((res) => {
-      if (!res || !res.ok) throw new Error(`${url}: ${res ? res.status : 'keine Antwort'}`);
-      return cache.put(url, res);
-    }))))
-    // Gescheitert: den halb gefüllten Vorrat wegräumen, der alte Worker bleibt.
-    .catch((e) => (schonDa ? Promise.reject(e) : caches.delete(CACHE).then(() => { throw e; }))));
+/*
+ * Erst alles holen und prüfen, dann ablegen: Ein Vorrat ist ganz da oder gar
+ * nicht. Jede Datei wird gleich ganz gelesen – eine ungelesene Antwort hält
+ * ihre Verbindung fest, und über HTTP/1.1 hat der Browser nur sechs je
+ * Server; dann wartete das Einrichten auf sich selbst.
+ */
+async function fuellen() {
+  const dateien = await Promise.all(SHELL.map(async (url) => {
+    const res = await frisch(url);
+    if (!gut(res)) throw new Error(`${url}: ${res ? res.status : 'keine Antwort'}`);
+    return { url, art: res.headers.get('content-type') || '', inhalt: await res.arrayBuffer() };
+  }));
+  const text = (url) => new TextDecoder().decode(dateien.find((d) => d.url === url).inhalt);
+  if (!MIT_FASSUNG.every((url) => text(url).includes(`'${VERSION}'`))) throw new Error('zwei Fassungen gemischt');
+  const schonDa = await caches.has(CACHE);
+  const cache = await caches.open(CACHE);
+  try {
+    await Promise.all(dateien.map((d) => cache.put(d.url, new Response(d.inhalt, { headers: { 'content-type': d.art } }))));
+  } catch (e) {
+    if (!schonDa) await caches.delete(CACHE);
+    throw e;
+  }
 }
+
+/* Nie auf Verdacht öffnen: caches.open() legte einen weggeräumten Vorrat leer wieder an, und er sähe aus, als wäre er da. */
+const imVorrat = (was) => caches.has(CACHE)
+  .then((da) => (da ? caches.open(CACHE).then((c) => c.match(was, { ignoreSearch: true })) : undefined));
 
 self.addEventListener('install', (event) => {
   event.waitUntil(fuellen().then(() => self.skipWaiting()));
@@ -78,23 +110,26 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  const imVorrat = (req) => caches.open(CACHE).then((c) => c.match(req));
-  const gut = (res) => res && res.ok && !res.redirected && res.type === 'basic';
-  const zuletztGut = () => imVorrat(request).then((hit) => hit || imVorrat('./index.html'));
+  // Der Fragebogen (/Apps/frage/) hat seinen eigenen Worker; ohne ihn geht es dort ans Netz.
+  if (url.pathname.startsWith(new URL('./frage', self.location).pathname)) return;
 
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      frisch(request)
-        .then((res) => {
-          if (gut(res)) {
-            // Selbst heilen, falls eine andere App den Vorrat geräumt hat.
-            event.waitUntil(caches.has(CACHE).then((da) => (da ? null : fuellen())).catch(() => null));
-            return res;
-          }
-          return zuletztGut().then((hit) => hit || res);
-        })
-        .catch(() => zuletztGut().then((hit) => hit || Response.error())),
-    );
+  const seite = request.mode === 'navigate';
+  const stueck = url.origin + url.pathname;
+  const vomNetz = () => frisch(request).then((res) => {
+    // Selbst heilen, falls eine andere App den Vorrat geräumt hat.
+    if (seite && gut(res)) event.waitUntil(caches.has(CACHE).then((da) => (da ? null : fuellen())).catch(() => null));
+    return res;
+  });
+
+  if (GEHOERT_DAZU.has(stueck)) {
+    event.respondWith(imVorrat(stueck).then((hit) => hit || vomNetz()));
+    return;
+  }
+  if (seite) {
+    const uebersicht = () => imVorrat('./index.html');
+    event.respondWith(vomNetz()
+      .then((res) => (gut(res) ? res : uebersicht().then((hit) => hit || res)))
+      .catch(() => uebersicht().then((hit) => hit || Response.error())));
     return;
   }
 
@@ -115,5 +150,5 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(imVorrat(request).then((hit) => hit || frisch(request)));
+  event.respondWith(frisch(request));
 });

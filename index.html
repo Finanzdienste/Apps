@@ -3,6 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+/*
+ * Seite und Code immer aus derselben Fassung (README „Seite und Code aus einer
+ * Fassung“). Worker bis a18 holen die Seite vom Netz, den Code aber aus ihrem
+ * Vorrat. Kommt diese Seite über einen solchen Worker, zeigt das Skript die
+ * alte Seite, die zu diesem Code gehört, bis der neue Worker übernimmt. Es
+ * steht deshalb vor allem anderen. Die Fassung hier, VERSION in sw.js und
+ * FASSUNG in js/app.js zählen zusammen hoch.
+ */
+var SEITE = { fassung: 'a19', los: true, laeuft: false };
+(function (sw) {
+  if (!sw || !sw.controller || !window.caches) return;
+  var html = document.documentElement, getauscht = false, zuSpaet = false;
+  function nummer(vorrat) { return Number((/^meineapps-a(\d+)$/.exec(vorrat) || [])[1]); }
+  // Ist die App nicht angelaufen, hilft nur neu laden, sobald ein neuer Worker da ist. Läuft sie, entscheidet sie selbst.
+  function angelaufen() { return SEITE.laeuft || (getauscht && document.querySelector('#inhalt > :not(.leise)')); }
+  sw.addEventListener('controllerchange', function () { if (!angelaufen()) location.reload(); });
+  try { if (localStorage.getItem('apps.fassung') === SEITE.fassung) return; } catch (e) { /* dann eben nachsehen */ }
+  html.style.visibility = 'hidden';
+  var nachsehen = caches.keys().then(function (namen) {
+    var alt = namen.filter(function (n) { return nummer(n) < nummer('meineapps-' + SEITE.fassung); }).sort(function (a, b) { return nummer(a) - nummer(b); })[0];
+    if (!alt) return true;
+    return caches.open(alt).then(function (c) { return c.match('./index.html'); }).then(function (r) { return r ? r.text() : ''; }).then(function (seite) {
+      if (!seite || zuSpaet) return true;
+      getauscht = true;
+      document.open(); document.write(seite); document.close();
+      return false;
+    });
+  }).catch(function () { return true; });
+  // Antwortet der Speicher des Browsers nicht, geht es nach zwei Sekunden trotzdem los.
+  var uhr = new Promise(function (ok) { setTimeout(function () { zuSpaet = !getauscht; ok(!getauscht); }, 2000); });
+  SEITE.los = Promise.race([nachsehen, uhr]).then(function (ja) { html.style.visibility = ''; return ja; });
+})(navigator.serviceWorker);
+</script>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#34495e">
@@ -22,6 +56,12 @@
   <p class="leise unter-titel">Wird’s genutzt?</p>
   <div id="inhalt"><p class="leise">Lädt …</p></div>
 </main>
-<script type="module" src="js/app.js"></script>
+<script>
+/* Erst loslegen, wenn feststeht, dass Seite und Code zusammenpassen (oben). */
+(function () {
+  function los() { var s = document.createElement('script'); s.type = 'module'; s.src = 'js/app.js'; document.body.appendChild(s); }
+  if (SEITE.los === true) los(); else SEITE.los.then(function (ja) { if (ja) los(); });
+})();
+</script>
 </body>
 </html>

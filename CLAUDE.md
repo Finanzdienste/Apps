@@ -89,8 +89,15 @@ offline funktionieren.“ Das gilt für jede Änderung und jede neue Funktion:
 
 ## Regeln
 - Nach jeder Änderung an einer Datei aus `SHELL` (sw.js): `VERSION` in
-  `sw.js` und `FASSUNG` in `js/app.js` zusammen hochzählen (a6, a7, …);
-  neue Module in `SHELL`. `tests/test-apps.mjs` prüft beides.
+  `sw.js`, `FASSUNG` in `js/app.js` und die Fassung oben in `index.html`
+  zusammen hochzählen (a6, a7, …); neue Module in `SHELL`.
+  `tests/test-apps.mjs` prüft beides.
+- Seite und Code müssen immer aus derselben Fassung kommen (README „Seite und
+  Code aus einer Fassung“). Wer an `sw.js`, am Kopf von `index.html` oder am
+  Start der App etwas ändert, lässt `tests/test-update.mjs` laufen. Nach dem
+  Veröffentlichen auch mit einem Browser nachsehen, der die vorige Fassung
+  schon im Vorrat hat – ein frischer merkt nichts. `tests/update-probe.mjs`
+  ist in Apps, Workout, Boxenstopp, Freizeit und Bauchbuch dieselbe Datei.
 - Test erweitern, der gegen die alte Fassung rot ist; dazu `npm run lint`.
 - Supabase-Projekt vjyohppohmvhhxgwouti: SQL steht in
   `tools/apps-uebersicht.sql` und wird über den Supabase-Connector als
