@@ -21,8 +21,9 @@
 -- aus der Einrichtung der Workout-App – dasselbe Passwort, es steht auch hier
 -- nicht –, und die Tabellen der anderen Apps, darunter mahlzeit_name aus
 -- mahlzeit/supabase/geraet.sql im Repo Workout, fragmal_nutzung aus
--- supabase/sql/nutzung.sql im Repo Amy und saga_spielstaende aus
--- supabase/saga_spielstaende.sql im Repo Saga.
+-- supabase/sql/nutzung.sql im Repo Amy, saga_spielstaende aus
+-- supabase/saga_spielstaende.sql im Repo Saga und (seit a17) tutto_geraet,
+-- tutto_nutzung, tutto_tun und tutto_tage aus supabase/tutto.sql im Repo Tutto.
 
 create table if not exists apps_tag (
   app text not null,
@@ -53,6 +54,9 @@ language sql stable set search_path = public, pg_temp as $$
     when app = 'mahlzeit' then coalesce((select m.name from mahlzeit_name m where m.geraet = kennung), 'Gerät ' || left(kennung, 4))
     -- Saga (a11): kennung ist die SHA-256 des Spiel-Codes als Hex, nie der Code selbst
     when app = 'saga' then coalesce((select n.name from saga_name n where n.code_hash = decode(kennung, 'hex')), 'Spielstand ' || upper(left(kennung, 4)))
+    -- Tutto (a17): der Name, den das Gerät selbst meldet (nur nach „Okay“ in der App); ohne Namen vier
+    -- Zeichen aus einer Prüfsumme der Kennung, nie die Kennung
+    when app = 'tutto' then coalesce(nullif(btrim(name), ''), 'Gerät ' || upper(left(md5(kennung), 4)))
     else left(md5(kennung), 12)
   end
 $$;
@@ -229,7 +233,27 @@ begin
     'sachen_tun', coalesce((
       select jsonb_agg(jsonb_build_object('wer', initcap(t.wer), 'zeit', t.zeit, 'was', t.was, 'name', t.name,
                'mehr', t.mehr) order by t.zeit)
-      from (select * from sachen_tun where zeit >= ab order by zeit desc limit 3000) t), '[]'::jsonb)
+      from (select * from sachen_tun where zeit >= ab order by zeit desc limit 3000) t), '[]'::jsonb),
+    -- Seit a17: Tutto (Tabellen und Regeln unten und im Repo Tutto, supabase/tutto.sql). Mit Namen nur
+    -- Geräte, deren Besitzer in der App „Okay“ gesagt hat, und Tobis eigene: je Gerät Name, Fassung, ob
+    -- installiert (tutto); wann die App offen ist und wo (tutto_zeiten, die neuesten 3000 Zeilen); was
+    -- passiert (tutto_tun, die neuesten 1000). Ohne Namen: die Zahlen je Tag von allen Geräten (tutto_tage).
+    'tutto', coalesce((
+      select jsonb_agg(jsonb_build_object('wer', apps_wer('tutto', g.geraet, g.wer), 'fassung', g.fassung,
+               'als_app', g.als_app, 'erstmals', g.erstmals, 'zuletzt', g.zuletzt) order by g.zuletzt desc)
+      from tutto_geraet g), '[]'::jsonb),
+    'tutto_zeiten', coalesce((
+      select jsonb_agg(jsonb_build_object('wer', apps_wer('tutto', n.geraet, n.wer), 'zeit', n.zeit, 'wo', n.wo) order by n.zeit)
+      from (select x.geraet, x.zeit, x.wo, g.wer from tutto_nutzung x join tutto_geraet g on g.geraet = x.geraet
+            where x.zeit >= ab order by x.zeit desc limit 3000) n), '[]'::jsonb),
+    'tutto_tun', coalesce((
+      select jsonb_agg(jsonb_build_object('wer', apps_wer('tutto', t.geraet, t.wer), 'zeit', t.zeit, 'was', t.was,
+               'mehr', t.mehr) order by t.zeit)
+      from (select x.geraet, x.zeit, x.was, x.mehr, g.wer from tutto_tun x join tutto_geraet g on g.geraet = x.geraet
+            where x.zeit >= ab order by x.zeit desc limit 1000) t), '[]'::jsonb),
+    'tutto_tage', coalesce((
+      select jsonb_agg(jsonb_build_object('tag', tag, 'offen', offen, 'training', training, 'partien', partien) order by tag)
+      from tutto_tage where tag >= ab), '[]'::jsonb)
   );
 end $$;
 
@@ -537,3 +561,20 @@ begin
 end $$;
 revoke all on function sachen_tun_loeschen(text) from public, anon, authenticated;
 grant execute on function sachen_tun_loeschen(text) to anon;
+
+-- Meine Apps a17 (30.12.2026): Tutto, das Würfelspiel für die Familie.
+-- Tobi: „Außerdem will ich die Nutzung im Detail unter meine Apps sehen
+-- können“. Die Tabellen und die Funktionen, über die Tutto meldet, gehören
+-- Tutto (Repo Finanzdienste/Tutto, supabase/tutto.sql, Abschnitt „Nutzung“);
+-- hier wird nur gelesen – oben in apps_uebersicht als tutto, tutto_zeiten,
+-- tutto_tun und tutto_tage.
+--
+-- Was ankommt, entscheidet, wer spielt: Tutto (ab Fassung t3) fragt jeden
+-- einmal „Darf Tobi sehen, wie du spielst?“. Erst nach „Okay“ meldet ein Gerät
+-- mit Namen, wann und wie lange die App offen ist, wo man gerade ist
+-- (Startseite, Lobby, Tisch, Training) und was passiert (Tisch aufgemacht,
+-- dazugesetzt, Partie gestartet, Partie beendet mit dem eigenen Platz und den
+-- eigenen Punkten, Training beendet, installiert). „Lieber nicht“ löscht auch,
+-- was schon da ist. Tobis eigene Geräte fragt die App nicht. Ohne „Okay“
+-- zählt Tutto nur ohne Namen und ohne Kennung: je Tag, auf wie vielen Geräten
+-- es offen war und wie viele Partien und Trainings zu Ende gingen.

@@ -41,6 +41,18 @@
  * Uhrzeit („18:03 Liste „Schuhe“ geöffnet“, „18:05 „Lederjacke“ geändert:
  * Notiz, Foto“). Was zweimal hintereinander gleich ist, steht einmal.
  *
+ * Seit a17 auch für Tutto (`art = 'tutto'`): Tobi, 30.12.2026: „Außerdem will
+ * ich die Nutzung im Detail unter meine Apps sehen können“. Tutto (ab Fassung
+ * t3, js/melden.js dort) fragt jeden einmal „Darf Tobi sehen, wie du spielst?“;
+ * erst nach „Okay“ – und von Tobis eigenen Geräten – kommen Zeitpunkte aus
+ * tutto_nutzung (je zwei Minuten und Ort eine Zeile, mit `wo`: start, lobby,
+ * tisch, training) und Zeilen aus tutto_tun (`was`: tisch_neu, tisch_dazu,
+ * partie_start, partie_ende, training_ende, installiert; `mehr` ist der fertige
+ * Text aus der App, nur mit dem Eigenen – Platz, Punkte, nie die der anderen).
+ * Ein Besuch sagt, wie lange die App offen war und wo („25 Min. offen · am
+ * Tisch, Training“), darunter, was passiert ist („18:20 Partie beendet:
+ * gewonnen · 6.200 Punkte …“).
+ *
  * Reine Funktionen; tests/test-apps.mjs prüft sie in Node. Uhrzeiten und
  * Tage immer in Berlin.
  */
@@ -100,6 +112,13 @@ export function tunText({ was, name, mehr }) {
     case 'liste_neu': return `Liste ${anf(name)} angelegt`;
     case 'liste_geaendert': return `Liste ${anf(name)} geändert${m ? `: ${m}` : ''}`;
     case 'liste_weg': return `Liste ${anf(name)} gelöscht`;
+    // Tutto (a17): `mehr` kommt fertig aus der App
+    case 'tisch_neu': return 'Tisch aufgemacht';
+    case 'tisch_dazu': return 'an einen Tisch gesetzt';
+    case 'partie_start': return `Partie gestartet${m ? ` · ${m}` : ''}`;
+    case 'partie_ende': return `Partie beendet${m ? `: ${m}` : ''}`;
+    case 'training_ende': return `Training beendet${m ? `: ${m}` : ''}`;
+    case 'installiert': return 'als App installiert';
     default: return '';
   }
 }
@@ -114,11 +133,37 @@ export function werVon(z) {
   return text(z && z.wer) || (z && z.konto ? `Konto ${z.konto}` : 'ohne Konto');
 }
 
+/** Tutto: wo jemand in der App ist – so steht es im Besuch. Die Startseite allein heißt „nur die Startseite“. */
+export const TUTTO_ORTE = { lobby: 'Lobby', tisch: 'am Tisch', training: 'Training' };
+/** Tutto: „am Tisch, Training“ – in der Reihenfolge, in der die Orte im Besuch vorkamen. */
+export function orteText(b) {
+  const orte = (b.orte || []).map((o) => TUTTO_ORTE[o]).filter(Boolean);
+  if (orte.length) return orte.join(', ');
+  return (b.orte || []).includes('start') ? 'nur die Startseite' : '';
+}
+/** Tutto: Partien am Tisch und Trainings, die in diesen Besuchen zu Ende gingen – { partien, siege, trainings, trainingSiege }. */
+export function tuttoZahlen(besuchsListe) {
+  const z = { partien: 0, siege: 0, trainings: 0, trainingSiege: 0 };
+  besuchsListe.forEach((b) => (b.tun || []).forEach((t) => {
+    const gewonnen = /^gewonnen\b/.test(t.mehr || '');
+    if (t.was === 'partie_ende') { z.partien++; if (gewonnen) z.siege++; }
+    if (t.was === 'training_ende') { z.trainings++; if (gewonnen) z.trainingSiege++; }
+  }));
+  return z;
+}
+/** Tutto: „2 Partien am Tisch (1 gewonnen)“ und „1 Training“ – nur, was es gab. */
+export function tuttoZahlenText(z) {
+  const out = [];
+  if (z.partien) out.push(`${mehrzahl(z.partien, 'Partie', 'Partien')} am Tisch${z.siege ? ` (${z.siege} gewonnen)` : ''}`);
+  if (z.trainings) out.push(`${mehrzahl(z.trainings, 'Training', 'Trainings')}${z.trainingSiege ? ` (${z.trainingSiege} gewonnen)` : ''}`);
+  return out;
+}
+
 /**
  * Zeilen aus fragmal_zeiten oder saga_zeiten → sortierte Zeitpunkte
- * { ms, tag, uhr, stunde, frage, spielzeit, ch, qi, tun } (spielzeit, ch, qi
- * nur bei Saga, sonst null; tun nur bei Zeilen aus sachen_tun: { was, name,
- * mehr }, sonst null).
+ * { ms, tag, uhr, stunde, frage, spielzeit, ch, qi, tun, wo } (spielzeit, ch, qi
+ * nur bei Saga, sonst null; tun nur bei Zeilen aus sachen_tun und tutto_tun:
+ * { was, name, mehr }, sonst null; wo nur bei Zeilen aus tutto_zeiten).
  */
 export function zeitpunkte(zeilen) {
   return liste(zeilen)
@@ -131,6 +176,7 @@ export function zeitpunkte(zeilen) {
         ms, tag: TAG.format(d), uhr, stunde: Number(uhr.slice(0, 2)), frage: z.art === 'frage',
         spielzeit: zahl(z.spielzeit), ch: zahl(z.ch), qi: zahl(z.qi),
         tun: typeof z.was === 'string' && tunText(z) ? { was: z.was, name: text(z.name), mehr: text(z.mehr) } : null,
+        wo: typeof z.wo === 'string' ? z.wo : '',
       };
     })
     .filter(Boolean)
@@ -157,9 +203,10 @@ export function besuche(punkte) {
     let b = out.at(-1);
     if (!(b && b.tag === p.tag && p.ms - bisMs < PAUSE_MIN * 60000)) {
       const start = vorher && vorher.ch !== null ? { ch: vorher.ch, qi: vorher.qi } : (p.ch !== null ? { ch: p.ch, qi: p.qi } : null);
-      b = { tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: 0, sekunden: 0, start, ende: start, ms0: p.ms, ms1: p.ms, tun: [] };
+      b = { tag: p.tag, von: p.uhr, bis: p.uhr, stunde: p.stunde, fragen: 0, sekunden: 0, start, ende: start, ms0: p.ms, ms1: p.ms, tun: [], orte: [] };
       out.push(b);
     }
+    if (p.wo && !b.orte.includes(p.wo)) b.orte.push(p.wo);
     b.bis = p.uhr;
     b.ms1 = p.ms;
     if (p.frage) b.fragen++;
@@ -219,6 +266,10 @@ export function besuchText(b, art = 'fragmal') {
     const weiter = weiterText(b.start, b.ende);
     return { zeit, text: `${spielDauer(b.sekunden)} gespielt${weiter ? ` · ${weiter}` : ''}` };
   }
+  if (art === 'tutto') {
+    const offen = b.ms1 > b.ms0 ? `${spielDauer(offenSekunden(b))} offen` : 'kurz geöffnet';
+    return { zeit, text: [offen, orteText(b)].filter(Boolean).join(' · '), tun: tunZeilen(b) };
+  }
   return { zeit, text: b.fragen ? mehrzahl(b.fragen, 'Frage', 'Fragen') : 'nur geöffnet' };
 }
 
@@ -232,6 +283,7 @@ export function besuchText(b, art = 'fragmal') {
 export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
   const saga = art === 'saga';
   const sachen = art === 'sachen';
+  const tutto = art === 'tutto';
   const nachWer = new Map();
   liste(zeilen).forEach((z) => {
     const wer = werVon(z);
@@ -260,7 +312,12 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
       ueberblick.push(saga
         ? `In 14 Tagen: ${mal(imFenster.length)} gespielt an ${mehrzahl(tage, 'Tag', 'Tagen')}, zusammen ${spielDauer(sekunden)}`
         : sachen ? `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}${offen ? `, zusammen ${spielDauer(offen)} offen` : ''}${geaendert ? `, ${mehrzahl(geaendert, 'Änderung', 'Änderungen')}` : ''}`
+        : tutto ? `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}${offen ? `, zusammen ${spielDauer(offen)} offen` : ''}`
         : `In 14 Tagen: ${mehrzahl(imFenster.length, 'Besuch', 'Besuche')} an ${mehrzahl(tage, 'Tag', 'Tagen')}, ${fragen ? mehrzahl(fragen, 'Frage', 'Fragen') : 'keine Frage'}`);
+      if (tutto) {
+        const gespielt = tuttoZahlenText(tuttoZahlen(imFenster));
+        if (gespielt.length) ueberblick.push(`Zu Ende gespielt: ${gespielt.join(' · ')}`);
+      }
       const zaehler = new Map();
       imFenster.forEach((b) => zaehler.set(tageszeit(b.stunde), (zaehler.get(tageszeit(b.stunde)) || 0) + 1));
       const reihe = TAGESZEITEN.map(([name]) => name);
@@ -272,10 +329,11 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
     for (const b of alle) {
       let t = tage.at(-1);
       if (!t || t.tag !== b.tag) {
-        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0, sekunden: 0, offen: 0, geaendert: 0 };
+        t = { tag: b.tag, kopf: tagKopf(b.tag), besuche: [], fragen: 0, sekunden: 0, offen: 0, geaendert: 0, roh: [] };
         tage.push(t);
       }
       t.besuche.push(besuchText(b, art));
+      t.roh.push(b);
       t.fragen += b.fragen;
       t.sekunden += b.sekunden;
       t.offen += offenSekunden(b);
@@ -285,13 +343,19 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
       t.summe = saga
         ? `${mal(t.besuche.length)} gespielt · ${spielDauer(t.sekunden)}`
         : sachen ? `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.offen ? `${spielDauer(t.offen)} offen` : 'kurz geöffnet'}${t.geaendert ? ` · ${mehrzahl(t.geaendert, 'Änderung', 'Änderungen')}` : ''}`
+        : tutto ? [`${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')}`, t.offen ? `${spielDauer(t.offen)} offen` : 'kurz geöffnet', ...tuttoZahlenText(tuttoZahlen(t.roh))].join(' · ')
         : `${mehrzahl(t.besuche.length, 'Besuch', 'Besuche')} · ${t.fragen ? mehrzahl(t.fragen, 'Frage', 'Fragen') : 'nur geöffnet'}`;
+      delete t.roh;
       delete t.fragen;
       delete t.sekunden;
       delete t.offen;
       delete t.geaendert;
     });
-    return { wer, zuletzt: { tag: letzter.tag, uhr: letzter.uhr }, ueberblick, stunden, tage: tage.reverse() };
+    return {
+      wer, zuletzt: { tag: letzter.tag, uhr: letzter.uhr }, ueberblick, stunden, tage: tage.reverse(),
+      // Tutto: für die Zeile der Person – „2 Partien am Tisch (1 gewonnen)“, „1 Training“ in 14 Tagen
+      ...(tutto ? { gespielt: tuttoZahlenText(tuttoZahlen(imFenster)) } : {}),
+    };
   }).filter(Boolean)
     .sort((x, y) => (y.zuletzt.tag + y.zuletzt.uhr).localeCompare(x.zuletzt.tag + x.zuletzt.uhr));
 }

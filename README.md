@@ -6,7 +6,8 @@ Werte und Einträge da: bei Uwe (Mahlzeit) die Werte und, nach seinem „Ja“,
 das Essen, bei Body Check das Tagebuch, das jemand dort ausdrücklich teilt.
 Bei Frag mal stehen die Uhrzeiten, zu denen jemand die App öffnet und etwas
 fragt (seit a10) – das sagt die App Amy. Die Sachen-App hat seit a13 eine
-eigene Karte.
+eigene Karte, Tutto seit a17 – dort steht mit Namen nur, wer in Tutto „Okay“
+gesagt hat.
 
 **Adresse:** <https://finanzdienste.github.io/Apps/> – das Passwort ist
 dasselbe wie für die Übersicht in der Workout-App.
@@ -112,6 +113,86 @@ Frage und ein verschachtelter Wert werden abgelehnt, die Tabellen und
 Danach live mit einem Probe-Bogen durchgeklickt
 (GitHub Pages → Supabase): geladen, Folgefrage erschienen, abgeschickt, die
 Zeile stand in `fragebogen_antwort`; der Probe-Bogen ist wieder gelöscht.
+
+## Tutto (a17, 30.12.2026)
+
+> Tobi, 30.12.2026: *„Lass den Coach nur bei mir einbauen, nicht bei den
+> anderen. Außerdem will ich die Nutzung im Detail unter meine Apps sehen
+> können“*
+
+**Vorher (a16):** Tutto – das Würfelspiel für die Familie, Repo
+Finanzdienste/Tutto, seit 30.12.2026 live – kam hier nicht vor, und die App
+meldete nichts.
+
+**Jetzt hat Tutto eine Karte**, und die App meldet ab Fassung t3 in zwei
+Stufen (dort `js/melden.js`, SQL in `supabase/tutto.sql`, Abschnitt
+„Nutzung“):
+
+- **Ohne Namen, von jedem Gerät:** je Tag, auf wie vielen Geräten Tutto offen
+  war und wie viele Trainings und Partien am Tisch zu Ende gingen
+  (`tutto_tage`). Keine Kennung, kein Name.
+- **Mit Namen, nur nach „Okay“:** Tutto fragt jeden einmal „Darf Tobi sehen,
+  wie du spielst?“ – „Okay“ oder „Lieber nicht“, später auf der Startseite
+  unter „Was Tobi sieht“. Erst nach „Okay“ kommen Name, Zeitpunkte mit Ort
+  (Startseite, Lobby, Tisch, Training; je zwei Minuten eine Zeile) und was
+  passiert: Tisch aufgemacht, dazugesetzt, Partie gestartet, Partie beendet
+  (eigener Platz, eigene Punkte), Training beendet, als App installiert.
+  „Lieber nicht“ löscht auch, was schon da war. Nie: einzelne Würfe, Namen
+  oder Punkte der anderen am Tisch, der Code eines Tischs.
+
+**Warum eine Frage und nicht bloß ein Hinweis:** dieselbe Abwägung wie bei
+Sachen a16 und Uwes Essen (a5) – mitzuschreiben, wann jemand wie lange spielt
+und wie seine Partien ausgehen, geht über „die App wird benutzt“ hinaus, und
+hier gilt: Werte und Einträge Dritter nur, wo sie zugestimmt haben. Tobis
+eigene Geräte fragt Tutto nicht.
+
+**Auf der Karte:**
+- Kästchen und „zuletzt“ zählen auch die Tage ohne Namen mit: Man sieht, dass
+  gespielt wird, auch wenn niemand „Okay“ gesagt hat. Dann steht dort „Mit
+  Namen ist noch niemand da.“ statt einer Liste.
+- Eine Zeile ohne Namen: „Alle Geräte zusammen, ohne Namen – in 14 Tagen: an
+  3 Tagen geöffnet (höchstens 4 Geräte am Tag) · 2 Partien am Tisch ·
+  3 Trainings“.
+- Je Person, die „Okay“ gesagt hat (und Tobi selbst): „zuletzt um 18:26 ·
+  1 Partie am Tisch (1 gewonnen) in 14 Tagen · als App installiert · Fassung
+  t3“, darunter zugeklappt **„Spielzeiten von …“** wie bei Saga: Überblick
+  („In 14 Tagen: 2 Besuche an 2 Tagen, zusammen 27 Min. offen“, „Zu Ende
+  gespielt: …“), der Streifen 0–24 Uhr, je Tag die Besuche („18:00–18:26 ·
+  26 Min. offen · Lobby, am Tisch, Training“) und unter jedem Besuch, was
+  passiert ist („18:20 Partie beendet: gewonnen · 6.200 Punkte · 3 am Tisch,
+  davon 1 Bot · 14 Runden“). Auf Tobis Geräten steht beim Training dabei, wie
+  viele Entscheidungen der Coach optimal fand.
+- Ein Gerät ohne Namen in der App heißt „Gerät 3F2A“ (vier Zeichen einer
+  Prüfsumme der Kennung, nie die Kennung); Tobis eigenes heißt dann „Tobi“.
+- Die Texte der Ereignisse (`mehr`) baut Tutto selbst; hier stehen sie als
+  Text (`esc()`), ein unbekanntes Ereignis oder ein unbekannter Ort steht
+  nirgends.
+
+`apps_uebersicht` schickt dafür `tutto` (Geräte), `tutto_zeiten` (die neuesten
+3000 Zeilen aus 60 Tagen), `tutto_tun` (die neuesten 1000) und `tutto_tage`.
+`js/modell.js` gibt Zeiten und Ereignisse an `uhrzeiten(…, 'tutto')`
+(`js/uhrzeiten.js`: `orteText()`, `tuttoZahlen()`, `tunText()`). Die Tabellen
+gehören Tutto; hier wird nur gelesen.
+
+**Woran Tutto Tobis Geräte erkennt:** daran, dass im Speicher des Browsers
+`apps.pass.v1` liegt – also daran, dass er hier angemeldet ist. Beide Apps
+liegen unter finanzdienste.github.io und teilen sich den Speicher. Tutto sieht
+nur nach, ob der Eintrag da ist; den Wert liest es nicht. Nur dort gibt es in
+Tutto den Coach, und nur dort fragt Tutto nicht. Folgen: „Abmelden“ hier
+nimmt in Tutto den Coach weg, und wer den Schlüssel umbenennt, muss in Tutto
+`TOBIS_ZEICHEN` (`js/app.js`) nachziehen.
+
+**Datenbank:** Migration `tutto_nutzung` (aus dem Repo Tutto: fünf Tabellen
+mit RLS, `tutto_melden`, `tutto_vergessen`, `tutto_zaehlen`, Trigger
+`tutto_partie`) und `meine_apps_a17_tutto` (`apps_wer`, `apps_uebersicht`).
+
+**Geprüft:** `tests/test-apps.mjs` (Node: Kästchen mit und ohne Namen, Zeile
+je Person, Zahlen ohne Namen nur aus den 14 Tagen, Besuche mit Ort,
+Ereignisse, Unbekanntes und Kaputtes, die Karte ganz ohne „Okay“, SQL, der
+Name des Schlüssels; Browser: Pille, Kästchen, „Spielzeiten von …“, die
+Zeilen unter dem Besuch, ein Name mit HTML bleibt Text, der Satz unten) –
+gegen a16 rot. Die App-Seite: `tests/test-melden.mjs` und `tests/test-sql.mjs`
+im Repo Tutto.
 
 ## Was Marielle in der Sachen-App macht (a16, 25.12.2026)
 
@@ -529,12 +610,12 @@ In Boxenstopp geprüft in `tests/test-aktiv.mjs`:
 | `js/modell.js` | aus den Zahlen je App: wer, wann, an welchen Tagen; `APPS` ist die Liste aller Apps |
 | `js/tagebuch.js` | das geteilte Tagebuch aus Body Check, nach Tagen |
 | `js/werte.js` | Uwes Werte und Essen aus Mahlzeit, nach Tagen |
-| `js/uhrzeiten.js` | Uhrzeiten in Frag mal (a10) und Spielzeiten in Saga (a11): Besuche je Tag, Stunden-Streifen, Tageszeiten |
+| `js/uhrzeiten.js` | Uhrzeiten in Frag mal (a10) und Sachen (a15, a16), Spielzeiten in Saga (a11) und Tutto (a17): Besuche je Tag, Stunden-Streifen, Tageszeiten, was passiert ist |
 | `js/bodycheck-woerter.js` | Namen zu den Kennungen von Body Check, erzeugt von `node tools/bodycheck-woerter.mjs <Klon von Bauchbuch>` |
 | `sw.js` | offline: Hülle im Vorrat `meineapps-<VERSION>`, Symbole der anderen Apps in `meineapps-bilder` |
 | `frage/index.html`, `frage/frage.css`, `frage/frage.js` | der Fragebogen: Fragen zum Code aus dem Link holen (`fragebogen_laden`), Entwurf auf dem Gerät, abschicken (`fragebogen_antworten`) |
 | `frage/sw.js` | der Fragebogen offline: Hülle im Vorrat `fragebogen-<VERSION>`, gilt nur für `/Apps/frage/` |
-| `tools/apps-uebersicht.sql` | die Funktionen in Supabase (`apps_uebersicht`, `apps_tag` mit Triggern, `mahlzeit_lesen`, `boxenstopp_aktiv_melden`, `saga_nutzung` mit Trigger) |
+| `tools/apps-uebersicht.sql` | die Funktionen in Supabase (`apps_uebersicht`, `apps_tag` mit Triggern, `mahlzeit_lesen`, `boxenstopp_aktiv_melden`, `saga_nutzung` mit Trigger); liest seit a17 auch die `tutto_`-Tabellen aus dem Repo Tutto |
 | `tools/fragebogen.sql` | Tabellen und Funktionen des Fragebogens (`fragebogen_laden`, `fragebogen_antworten`, `fragebogen_anlegen`) |
 | `tools/apps-icons.mjs` | die PNG-Symbole aus `icon.svg` |
 | `tests/test-apps.mjs` | der Test (Supabase gespielt, Server wirklich aus) |
@@ -550,8 +631,8 @@ zusammen hochzählen. **Eine neue App oder Quelle** kommt in `APPS` in
 - Playwright 1.56.1 braucht sein Chromium (`npx playwright install chromium`).
 
 Die Tabellen und Funktionen der anderen Apps (`mahlzeit_essen` in Workout
-`mahlzeit/supabase/essen.sql`, `bodycheck_*` im Repo Bauchbuch) gehören
-diesen Apps; hier wird nur gelesen.
+`mahlzeit/supabase/essen.sql`, `bodycheck_*` im Repo Bauchbuch, `tutto_*` im
+Repo Tutto `supabase/tutto.sql`) gehören diesen Apps; hier wird nur gelesen.
 
 ## Wie es anfing (Workout v274, 25.11.2026)
 

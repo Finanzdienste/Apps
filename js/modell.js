@@ -72,6 +72,15 @@ export const APPS = [
     leer: 'Noch auf keinem Gerät gespielt. Sobald das Spiel ab Version 5 mit Netz läuft, steht hier, wann und wie weit.',
   },
   {
+    // a17: Tutto, das Würfelspiel für die Familie (Repo Finanzdienste/Tutto). Die App zählt ohne Namen, an
+    // welchen Tagen sie auf wie vielen Geräten offen ist und wie viele Partien zu Ende gehen (tutto_tage). Mit
+    // Namen – wann, wie lange, wo und wie die Partien ausgehen – meldet ein Gerät erst, wenn sein Besitzer in
+    // Tutto „Okay“ gesagt hat (die App fragt jeden einmal); Tobis eigene Geräte melden immer.
+    id: 'tutto', name: 'Tutto', pfad: '../Tutto/', farbe: '#2743c9',
+    quelle: 'die App selbst (ab Fassung t3): Zahlen ohne Namen von jedem Gerät; wer wann wie spielt, nur von denen, die in Tutto „Okay“ gesagt haben, und von deinen Geräten',
+    leer: 'Noch nichts angekommen. Tutto meldet ab Fassung t3 – die Handys holen sie beim nächsten Öffnen.',
+  },
+  {
     id: 'widget', name: 'Bildschirmzeit-Widget', pfad: null, farbe: '#455a64',
     quelle: 'wann das Widget zuletzt Zahlen geholt hat',
     // Der Server kennt nur den letzten Abruf, keinen Verlauf: kein Streifen.
@@ -369,6 +378,44 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
     if (p) p.notiz.unshift(`zuletzt ${u.zuletzt.tag === heute ? '' : `am ${datumKurz(u.zuletzt.tag)} `}um ${u.zuletzt.uhr}`);
   });
 
+  // Tutto (a17): je Gerät, dessen Besitzer „Okay“ gesagt hat (und Tobis eigene), wann zuletzt, welche Fassung
+  // und ob installiert (tutto); wann und wo gespielt wird (tutto_zeiten) und was passiert (tutto_tun) –
+  // aufklappbar wie die Uhrzeiten in Frag mal. Dazu ohne Namen die Zahlen je Tag (tutto_tage): Sie lassen die
+  // Kästchen der Karte auch an Tagen leuchten, an denen nur jemand ohne „Okay“ gespielt hat.
+  const tu = apps.get('tutto');
+  liste(d.tutto).forEach((z) => {
+    const p = person('tutto', text(z.wer));
+    merke(p, tagAus(z.zuletzt));
+    if (!p) return;
+    const fassung = text(z.fassung);
+    if (z.als_app === true && !p.notiz.includes('als App installiert')) p.notiz.push('als App installiert');
+    if (/^[a-z]\d{1,4}$/.test(fassung) && !p.notiz.some((n) => n.startsWith('Fassung '))) p.notiz.push(`Fassung ${fassung}`);
+  });
+  tu.uhrBuecher = uhrzeiten([...liste(d.tutto_zeiten), ...liste(d.tutto_tun)], heute, ab, 'tutto');
+  tu.uhrBuecher.forEach((u) => {
+    const p = person('tutto', u.wer);
+    u.tage.forEach((t) => merke(p, t.tag));
+    if (!p) return;
+    p.notiz.unshift(`zuletzt ${u.zuletzt.tag === heute ? '' : `am ${datumKurz(u.zuletzt.tag)} `}um ${u.zuletzt.uhr}`, ...liste(u.gespielt).map((g) => `${g} in ${TAGE} Tagen`));
+  });
+  const tuttoTage = liste(d.tutto_tage)
+    .map((z) => ({ tag: tagAus(z.tag), offen: zahl(z.offen), training: zahl(z.training), partien: zahl(z.partien) }))
+    .filter((z) => z.tag && z.tag <= heute && (z.offen > 0 || z.training > 0 || z.partien > 0));
+  tu.tageOhneNamen = new Set(tuttoTage.map((z) => z.tag));
+  // Gespielt wird, aber mit Namen ist noch niemand da: Das ist kein „noch nichts angekommen“.
+  if (tuttoTage.length) tu.leer = 'Mit Namen ist noch niemand da. Tutto fragt jeden einmal, ob du sehen darfst, wie er spielt – wer „Okay“ sagt, steht hier.';
+  const tuttoFenster = tuttoTage.filter((z) => imFenster.has(z.tag));
+  if (tuttoFenster.length) {
+    const summe = (k) => tuttoFenster.reduce((n, z) => n + z[k], 0);
+    const offenTage = tuttoFenster.filter((z) => z.offen > 0);
+    const meiste = Math.max(0, ...offenTage.map((z) => z.offen));
+    tu.zeilen.push(`Alle Geräte zusammen, ohne Namen – in ${TAGE} Tagen: ${[
+      offenTage.length ? `an ${mehrzahl(offenTage.length, 'Tag', 'Tagen')} geöffnet (höchstens ${mehrzahl(meiste, 'Gerät', 'Geräte')} am Tag)` : '',
+      `${mehrzahl(summe('partien'), 'Partie', 'Partien')} am Tisch`,
+      `${mehrzahl(summe('training'), 'Training', 'Trainings')}`,
+    ].filter(Boolean).join(' · ')}`);
+  }
+
   if (kiBox.zuletzt) {
     apps.get('boxenstopp').zeilen.push(kiBox.n
       ? `KI: ${mehrzahl(kiBox.n, 'Anfrage', 'Anfragen')} in ${TAGE} Tagen, zuletzt ${wann(kiBox.zuletzt, heute)}`
@@ -461,10 +508,12 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
         link: p.link || null,
       }))
       .sort((x, y) => (y.zuletzt || '').localeCompare(x.zuletzt || '') || y.tage - x.tage || x.name.localeCompare(y.name, 'de'));
-    const zuletzt = leute.reduce((m, p) => (p.zuletzt && (!m || p.zuletzt > m) ? p.zuletzt : m), null);
+    // Tage ohne Namen (Tutto, a17) zählen für „zuletzt“ und die Kästchen mit, gehören aber zu niemandem.
+    const ohneNamen = a.tageOhneNamen || new Set();
+    const zuletzt = [...ohneNamen].reduce((m, t) => (!m || t > m ? t : m), leute.reduce((m, p) => (p.zuletzt && (!m || p.zuletzt > m) ? p.zuletzt : m), null));
     const streifen = fenster.map((tag) => ({
       tag,
-      an: [...a.leute.values()].some((p) => p.tage.has(tag)),
+      an: ohneNamen.has(tag) || [...a.leute.values()].some((p) => p.tage.has(tag)),
       sekunden: sekundenJeTag.get(`${a.id}|${tag}`) || 0,
     }));
     // Ein Gerät ohne Namen, das nur an einem Tag kurz da war und sonst nichts
@@ -472,8 +521,10 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
     // der die App wirklich benutzt, unter „Weitere“.
     const stamm = leute.some((p) => p.tage >= 2);
     const nebenbei = (p) => stamm && p.name.startsWith('Gerät ') && p.tage <= 1 && !p.notiz.length;
+    const { tageOhneNamen, ...rest } = a;
+    void tageOhneNamen;
     return {
-      ...a,
+      ...rest,
       leute: leute.filter((p) => p.tage && !nebenbei(p)),
       weitere: leute.filter((p) => !p.tage || nebenbei(p)),
       zuletzt,

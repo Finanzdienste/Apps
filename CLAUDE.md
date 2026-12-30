@@ -100,6 +100,13 @@ offline funktionieren.“ Das gilt für jede Änderung und jede neue Funktion:
 - Nach jeder Änderung an einer Datei aus `HUELLE` (`frage/sw.js`): `VERSION`
   dort und `FASSUNG` in `frage/frage.js` zusammen hochzählen.
   `tests/test-frage.mjs` prüft beides. SQL: `tools/fragebogen.sql`.
+- Der Eintrag `apps.pass.v1` im Speicher des Browsers ist für Tutto (Repo
+  Finanzdienste/Tutto, dieselbe Herkunft) das Zeichen „Tobis Gerät“: Nur dort
+  gibt es in Tutto den Coach, nur dort fragt Tutto nicht (README „Tutto“).
+  Nicht umbenennen, ohne in Tutto `TOBIS_ZEICHEN` nachzuziehen;
+  `tests/test-apps.mjs` prüft den Namen. Die `tutto_`-Tabellen gehören Tutto
+  (`supabase/tutto.sql` dort) – hier wird nur gelesen, und mit Namen steht
+  auf der Karte nur, wer in Tutto „Okay“ gesagt hat.
 - **Kein Fragebogen, kein Link-Code und keine Antwort ins Repo, in Commits
   oder ins README** – das Repo ist öffentlich, sie stehen nur in der Datenbank.
   Jeder Bogen sagt im `hinweis`, wer die Antworten sieht.

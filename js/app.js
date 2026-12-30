@@ -19,7 +19,7 @@
  */
 import { auswerten, zusammenfassung, dauer, datumKurz, tagAus, uhrAus, letzteTage, TAGE } from './modell.js';
 
-export const FASSUNG = 'a16';
+export const FASSUNG = 'a17';
 
 const SERVER = {
   url: 'https://vjyohppohmvhhxgwouti.supabase.co',
@@ -201,14 +201,15 @@ function werteHtml(app, heute) {
   }).join('');
 }
 
-/* Frag mal (a10), Saga (a11) und Sachen (a15, a16 mit dem, was passiert): je Person die Uhrzeiten – oben der Streifen
+/* Frag mal (a10), Saga (a11), Sachen (a15, a16 mit dem, was passiert) und Tutto (a17): je Person die Uhrzeiten – oben der Streifen
  * 0–24 Uhr (je Stunde: an wie vielen der letzten 14 Tage), darunter die
  * Besuche je Tag; bei Saga, wie lange und wie weit gespielt wurde. */
 function uhrzeitenHtml(app, heute) {
   if (!app.uhrBuecher || !app.uhrBuecher.length) return '';
   const ab = letzteTage(heute)[0];
   const saga = app.id === 'saga';
-  const k = saga ? 'sz' : app.id === 'sachen' ? 'xz' : 'fz';
+  const tutto = app.id === 'tutto';
+  const k = saga ? 'sz' : app.id === 'sachen' ? 'xz' : tutto ? 'tz' : 'fz';
   const tagHtml = (t) => `<section class="tag">
       <h3>${esc(t.kopf)}</h3>
       <p class="tageswerte">${esc(t.summe)}</p>
@@ -226,7 +227,7 @@ function uhrzeitenHtml(app, heute) {
     const neu = ub.tage.filter((t) => t.tag >= ab);
     const alt = ub.tage.filter((t) => t.tag < ab);
     return `<details class="tagebuch uhrzeiten" data-key="${esc(`${k}:${ub.wer}`)}">
-        <summary>${esc(mitTun ? `Was ${ub.wer} macht` : `${saga ? 'Spielzeiten' : 'Uhrzeiten'} von ${ub.wer}`)}</summary>
+        <summary>${esc(mitTun ? `Was ${ub.wer} macht` : `${saga || tutto ? 'Spielzeiten' : 'Uhrzeiten'} von ${ub.wer}`)}</summary>
         ${ub.ueberblick.map((z) => `<p class="zeile">${esc(z)}</p>`).join('')}
         ${sachen && !mitTun ? `<p class="leise klein">${esc(`Was ${ub.wer} in der App öffnet und ändert, steht hier, sobald ${ub.wer} dort „Okay“ gesagt hat – die App fragt einmal (ab Fassung v29).`)}</p>` : ''}
         <div class="stunden" role="img" aria-label="${esc(`Zu welchen Uhrzeiten ${ub.wer} ${app.name} in den letzten ${TAGE} Tagen ${saga ? 'gespielt' : 'benutzt'} hat`)}">${zellen}</div>
@@ -326,7 +327,7 @@ function zeichnen() {
       </div>
     </section>
     <section id="apps">${apps.map((a) => karte(a, heute)).join('')}</section>
-    <p class="leise klein fuss">Je App: wer sie an welchem der letzten ${TAGE} Tage benutzt hat. Grün bis 2 Tage, gelb bis 7, rot länger. „Tobi“ kommt vom Bildschirmzeit-Widget. Werte und Einträge stehen hier nur, wo jemand zugestimmt hat: Uwes Werte aus Mahlzeit, das in Body Check geteilte Tagebuch. Dass du die Uhrzeiten in Frag mal siehst, sagt die App Amy; dass du siehst, wann und wie weit in Saga gespielt wird, steht im Spiel unter „Auf allen Geräten spielen“.</p>`;
+    <p class="leise klein fuss">Je App: wer sie an welchem der letzten ${TAGE} Tage benutzt hat. Grün bis 2 Tage, gelb bis 7, rot länger. „Tobi“ kommt vom Bildschirmzeit-Widget. Werte und Einträge stehen hier nur, wo jemand zugestimmt hat: Uwes Werte aus Mahlzeit, das in Body Check geteilte Tagebuch. Dass du die Uhrzeiten in Frag mal siehst, sagt die App Amy; dass du siehst, wann und wie weit in Saga gespielt wird, steht im Spiel unter „Auf allen Geräten spielen“. Tutto fragt jeden einmal, ob du sehen darfst, wie er spielt – mit Namen steht hier nur, wer „Okay“ gesagt hat; von allen anderen kommen nur Zahlen ohne Namen.</p>`;
   haupt.querySelectorAll('details[data-key]').forEach((d) => { if (offen.has(d.dataset.key)) d.open = true; });
   $('#neu').addEventListener('click', () => holen());
   $('#abmelden').addEventListener('click', () => {
