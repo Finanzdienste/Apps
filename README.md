@@ -194,6 +194,19 @@ Zeilen unter dem Besuch, ein Name mit HTML bleibt Text, der Satz unten) –
 gegen a16 rot. Die App-Seite: `tests/test-melden.mjs` und `tests/test-sql.mjs`
 im Repo Tutto.
 
+**Live (30.12.2026):** Beide Migrationen eingespielt. Vorher stimmten
+`apps_wer` und `apps_uebersicht` auf dem Server mit dem Repo überein (a16),
+die Änderung fügt nur hinzu; danach haben beide dieselben Prüfsummen wie in
+der Datei. Ausführen darf `anon` nur `apps_uebersicht`, ein falsches Passwort
+bekommt weiter „nope“. Die vier neuen Abfragen liefen auf dem Server gegen
+zwei Probegeräte aus der Live-Prüfung von Tutto (danach gelöscht), und ihre
+Antwort ging ohne Fehler durch `auswerten()`. Die ausgelieferte Seite an der
+Live-Adresse: `sw.js` und `js/app.js` mit a17, Vorrat `meineapps-a17`, und –
+die Anfragen an die Datenbank im Browser abgefangen und mit erfundenen Zahlen
+beantwortet – die Karte Tutto mit Zeile je Person, Zahlen ohne Namen und
+aufgeklappten „Spielzeiten von …“ (14 Punkte, kein Fehler). Mit echten Daten
+kann nur Tobi nachsehen: Dafür braucht es das Passwort.
+
 ## Was Marielle in der Sachen-App macht (a16, 25.12.2026)
 
 > Tobi, 25.12.2026 (mit einem Bild von „Uhrzeiten von Marielle“): *„Kann man
