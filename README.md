@@ -114,6 +114,18 @@ Danach live mit einem Probe-Bogen durchgeklickt
 (GitHub Pages → Supabase): geladen, Folgefrage erschienen, abgeschickt, die
 Zeile stand in `fragebogen_antwort`; der Probe-Bogen ist wieder gelöscht.
 
+## Tutto: „gegen Bots“ statt „Training“ (a18, 30.12.2026)
+
+Seit Tutto t4 kann man allein gegen ein bis drei Bots in drei Stufen spielen,
+und in der App heißt das „Gegen Bots“, nicht mehr „Training“. **Vorher (a17)**
+stand auf der Karte weiter „Training“. **Jetzt** stehen hier dieselben Worte
+wie dort: „1 Spiel gegen Bots (1 gewonnen)“, als Ort „gegen Bots“ und unter
+dem Besuch „Spiel gegen Bots beendet: gewonnen · 6.000 : 2.000 · 7 Runden ·
+Stufe Mittel“ (gegen mehrere: „Platz 3 von 4 · 2.300 Punkte · gegen 3 Bots …“).
+Stufe und Platz baut Tutto in den fertigen Text; an Tabellen und SQL ändert
+sich nichts, dort heißt es weiter `training`. Das Tutorial zählt nicht als
+Spiel. Geprüft in `tests/test-apps.mjs`.
+
 ## Tutto (a17, 30.12.2026)
 
 > Tobi, 30.12.2026: *„Lass den Coach nur bei mir einbauen, nicht bei den
@@ -129,7 +141,7 @@ Stufen (dort `js/melden.js`, SQL in `supabase/tutto.sql`, Abschnitt
 „Nutzung“):
 
 - **Ohne Namen, von jedem Gerät:** je Tag, auf wie vielen Geräten Tutto offen
-  war und wie viele Trainings und Partien am Tisch zu Ende gingen
+  war und wie viele Spiele gegen Bots und Partien am Tisch zu Ende gingen
   (`tutto_tage`). Keine Kennung, kein Name.
 - **Mit Namen, nur nach „Okay“:** Tutto fragt jeden einmal „Darf Tobi sehen,
   wie du spielst?“ – „Okay“ oder „Lieber nicht“, später auf der Startseite

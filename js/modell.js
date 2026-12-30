@@ -412,7 +412,7 @@ export function auswerten(daten, heute = tagAus(daten && daten.heute) || tagAus(
     tu.zeilen.push(`Alle Geräte zusammen, ohne Namen – in ${TAGE} Tagen: ${[
       offenTage.length ? `an ${mehrzahl(offenTage.length, 'Tag', 'Tagen')} geöffnet (höchstens ${mehrzahl(meiste, 'Gerät', 'Geräte')} am Tag)` : '',
       `${mehrzahl(summe('partien'), 'Partie', 'Partien')} am Tisch`,
-      `${mehrzahl(summe('training'), 'Training', 'Trainings')}`,
+      `${mehrzahl(summe('training'), 'Spiel', 'Spiele')} gegen Bots`,
     ].filter(Boolean).join(' · ')}`);
   }
 

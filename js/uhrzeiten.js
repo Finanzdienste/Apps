@@ -50,7 +50,7 @@
  * partie_start, partie_ende, training_ende, installiert; `mehr` ist der fertige
  * Text aus der App, nur mit dem Eigenen – Platz, Punkte, nie die der anderen).
  * Ein Besuch sagt, wie lange die App offen war und wo („25 Min. offen · am
- * Tisch, Training“), darunter, was passiert ist („18:20 Partie beendet:
+ * Tisch, gegen Bots“), darunter, was passiert ist („18:20 Partie beendet:
  * gewonnen · 6.200 Punkte …“).
  *
  * Reine Funktionen; tests/test-apps.mjs prüft sie in Node. Uhrzeiten und
@@ -117,7 +117,8 @@ export function tunText({ was, name, mehr }) {
     case 'tisch_dazu': return 'an einen Tisch gesetzt';
     case 'partie_start': return `Partie gestartet${m ? ` · ${m}` : ''}`;
     case 'partie_ende': return `Partie beendet${m ? `: ${m}` : ''}`;
-    case 'training_ende': return `Training beendet${m ? `: ${m}` : ''}`;
+    // In Tutto heißt es seit t4 „Gegen Bots“; `training` ist nur noch der Name im Code und in den Tabellen (a18).
+    case 'training_ende': return `Spiel gegen Bots beendet${m ? `: ${m}` : ''}`;
     case 'installiert': return 'als App installiert';
     default: return '';
   }
@@ -134,14 +135,14 @@ export function werVon(z) {
 }
 
 /** Tutto: wo jemand in der App ist – so steht es im Besuch. Die Startseite allein heißt „nur die Startseite“. */
-export const TUTTO_ORTE = { lobby: 'Lobby', tisch: 'am Tisch', training: 'Training' };
-/** Tutto: „am Tisch, Training“ – in der Reihenfolge, in der die Orte im Besuch vorkamen. */
+export const TUTTO_ORTE = { lobby: 'Lobby', tisch: 'am Tisch', training: 'gegen Bots' };
+/** Tutto: „am Tisch, gegen Bots“ – in der Reihenfolge, in der die Orte im Besuch vorkamen. */
 export function orteText(b) {
   const orte = (b.orte || []).map((o) => TUTTO_ORTE[o]).filter(Boolean);
   if (orte.length) return orte.join(', ');
   return (b.orte || []).includes('start') ? 'nur die Startseite' : '';
 }
-/** Tutto: Partien am Tisch und Trainings, die in diesen Besuchen zu Ende gingen – { partien, siege, trainings, trainingSiege }. */
+/** Tutto: Partien am Tisch und Spiele gegen Bots, die in diesen Besuchen zu Ende gingen – { partien, siege, trainings, trainingSiege }. */
 export function tuttoZahlen(besuchsListe) {
   const z = { partien: 0, siege: 0, trainings: 0, trainingSiege: 0 };
   besuchsListe.forEach((b) => (b.tun || []).forEach((t) => {
@@ -151,11 +152,11 @@ export function tuttoZahlen(besuchsListe) {
   }));
   return z;
 }
-/** Tutto: „2 Partien am Tisch (1 gewonnen)“ und „1 Training“ – nur, was es gab. */
+/** Tutto: „2 Partien am Tisch (1 gewonnen)“ und „1 Spiel gegen Bots“ – nur, was es gab. */
 export function tuttoZahlenText(z) {
   const out = [];
   if (z.partien) out.push(`${mehrzahl(z.partien, 'Partie', 'Partien')} am Tisch${z.siege ? ` (${z.siege} gewonnen)` : ''}`);
-  if (z.trainings) out.push(`${mehrzahl(z.trainings, 'Training', 'Trainings')}${z.trainingSiege ? ` (${z.trainingSiege} gewonnen)` : ''}`);
+  if (z.trainings) out.push(`${mehrzahl(z.trainings, 'Spiel', 'Spiele')} gegen Bots${z.trainingSiege ? ` (${z.trainingSiege} gewonnen)` : ''}`);
   return out;
 }
 
@@ -353,7 +354,7 @@ export function uhrzeiten(zeilen, heute, ab, art = 'fragmal') {
     });
     return {
       wer, zuletzt: { tag: letzter.tag, uhr: letzter.uhr }, ueberblick, stunden, tage: tage.reverse(),
-      // Tutto: für die Zeile der Person – „2 Partien am Tisch (1 gewonnen)“, „1 Training“ in 14 Tagen
+      // Tutto: für die Zeile der Person – „2 Partien am Tisch (1 gewonnen)“, „1 Spiel gegen Bots“ in 14 Tagen
       ...(tutto ? { gespielt: tuttoZahlenText(tuttoZahlen(imFenster)) } : {}),
     };
   }).filter(Boolean)

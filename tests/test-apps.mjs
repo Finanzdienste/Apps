@@ -571,34 +571,36 @@ check(tt.streifen.filter((t) => t.an).map((t) => t.tag).join() === [vor(5), vor(
   `Tutto: Kästchen an den Tagen mit Namen und an dem Tag, an dem nur ohne Namen gespielt wurde – nicht an einem Tag mit lauter Nullen (${tt.streifen.filter((t) => t.an).map((t) => t.tag).join()})`);
 check(tt.leute.map((p) => p.name).join('|') === `Tobi|${KIM_BOESE}` && tt.weitere.map((p) => p.name).join() === 'Gerät 3F2A', `Tutto: Tobi und Kim, das Gerät von vor 20 Tagen unter „Weitere“ (${tt.leute.map((p) => p.name).join('|')})`);
 const tobiTt = tt.leute[0];
-check(tobiTt.tage === 2 && tobiTt.notiz.join(' · ') === 'zuletzt um 18:26 · 1 Partie am Tisch (1 gewonnen) in 14 Tagen · 1 Training in 14 Tagen · als App installiert · Fassung t3',
-  `Tutto: Tobi an 2 Tagen, in der Zeile Uhrzeit, Partien, Training, installiert, Fassung (${tobiTt.notiz.join(' · ')})`);
+check(tobiTt.tage === 2 && tobiTt.notiz.join(' · ') === 'zuletzt um 18:26 · 1 Partie am Tisch (1 gewonnen) in 14 Tagen · 1 Spiel gegen Bots in 14 Tagen · als App installiert · Fassung t3',
+  `Tutto: Tobi an 2 Tagen, in der Zeile Uhrzeit, Partien, Spiele gegen Bots, installiert, Fassung (${tobiTt.notiz.join(' · ')})`);
 check(tt.leute[1].notiz.join(' · ') === `zuletzt am ${M.datumKurz(vor(1))} um 20:10 · 1 Partie am Tisch in 14 Tagen · Fassung t3`, `Tutto: Kim mit ihrer Partie, ohne „gewonnen“ (${tt.leute[1].notiz.join(' · ')})`);
 check(!tt.weitere[0].notiz.some((n) => n.includes('kaputt')), 'Tutto: eine Fassung, die keine ist, steht nicht da');
-check(tt.zeilen.join() === 'Alle Geräte zusammen, ohne Namen – in 14 Tagen: an 3 Tagen geöffnet (höchstens 4 Geräte am Tag) · 2 Partien am Tisch · 3 Trainings',
+check(tt.zeilen.join() === 'Alle Geräte zusammen, ohne Namen – in 14 Tagen: an 3 Tagen geöffnet (höchstens 4 Geräte am Tag) · 2 Partien am Tisch · 3 Spiele gegen Bots',
   `Tutto: die Zahlen ohne Namen in einer Zeile – nur die 14 Tage, nichts aus der Zukunft (${tt.zeilen.join()})`);
 check(!('tageOhneNamen' in tt), 'Tutto: die Tage ohne Namen bleiben im Modell und hängen an keiner Person');
 const tobiUb = tt.uhrBuecher.find((u) => u.wer === 'Tobi');
-check(tobiUb.ueberblick.join(' | ') === 'Zuletzt heute um 18:26 | In 14 Tagen: 2 Besuche an 2 Tagen, zusammen 27 Min. offen | Zu Ende gespielt: 1 Partie am Tisch (1 gewonnen) · 1 Training | Nach Tageszeit: morgens 1 · abends 1',
+check(tobiUb.ueberblick.join(' | ') === 'Zuletzt heute um 18:26 | In 14 Tagen: 2 Besuche an 2 Tagen, zusammen 27 Min. offen | Zu Ende gespielt: 1 Partie am Tisch (1 gewonnen) · 1 Spiel gegen Bots | Nach Tageszeit: morgens 1 · abends 1',
   `Tutto: Überblick mit Besuchen, Dauer und dem, was zu Ende gespielt wurde (${tobiUb.ueberblick.join(' | ')})`);
 const tobiHeute = tobiUb.tage[0];
-check(tobiHeute.summe === '1 Besuch · 26 Min. offen · 1 Partie am Tisch (1 gewonnen) · 1 Training' && tobiHeute.besuche[0].zeit === '18:00–18:26' && tobiHeute.besuche[0].text === '26 Min. offen · Lobby, am Tisch, Training',
+check(tobiHeute.summe === '1 Besuch · 26 Min. offen · 1 Partie am Tisch (1 gewonnen) · 1 Spiel gegen Bots' && tobiHeute.besuche[0].zeit === '18:00–18:26' && tobiHeute.besuche[0].text === '26 Min. offen · Lobby, am Tisch, gegen Bots',
   `Tutto: ein Besuch sagt, wie lange und wo – die Startseite zählt nicht als Ort (${tobiHeute.summe} / ${tobiHeute.besuche[0].text})`);
-check(tobiHeute.besuche[0].tun.map((t) => `${t.zeit} ${t.text}`).join(' | ') === '18:04 Tisch aufgemacht | 18:06 Partie gestartet · 3 am Tisch, davon 1 Bot | 18:20 Partie beendet: gewonnen · 6.200 Punkte · 3 am Tisch, davon 1 Bot · 14 Runden | 18:26 Training beendet: verloren · 4.300 : 6.150 · 13 Runden · 14 von 18 Entscheidungen optimal',
+check(tobiHeute.besuche[0].tun.map((t) => `${t.zeit} ${t.text}`).join(' | ') === '18:04 Tisch aufgemacht | 18:06 Partie gestartet · 3 am Tisch, davon 1 Bot | 18:20 Partie beendet: gewonnen · 6.200 Punkte · 3 am Tisch, davon 1 Bot · 14 Runden | 18:26 Spiel gegen Bots beendet: verloren · 4.300 : 6.150 · 13 Runden · 14 von 18 Entscheidungen optimal',
   'Tutto: unter dem Besuch, was passiert ist – ein unbekanntes Ereignis steht nicht da');
 check(tobiUb.tage[1].besuche[0].text === '1 Min. offen · nur die Startseite' && tobiUb.tage[1].summe === '1 Besuch · 1 Min. offen', `Tutto: nur geöffnet heißt „nur die Startseite“, ein unbekannter Ort steht nirgends (${tobiUb.tage[1].besuche[0].text})`);
 const kimUb = tt.uhrBuecher.find((u) => u.wer === KIM_BOESE);
 check(kimUb.tage[0].besuche[0].text === '10 Min. offen · am Tisch' && kimUb.tage[0].besuche[0].tun.map((t) => t.text).join(' | ') === 'an einen Tisch gesetzt | Partie beendet: Platz 2 von 3 · 3.000 Punkte · 3 am Tisch, davon 1 Bot · 6 Runden',
   'Tutto: Kim – dazugesetzt, ihr Platz und ihre Punkte');
 check(['tisch_neu', 'tisch_dazu', 'partie_start', 'partie_ende', 'training_ende', 'installiert', 'unbekannt'].map((was) => U.tunText({ was, mehr: 'x' })).join(' | ')
-  === 'Tisch aufgemacht | an einen Tisch gesetzt | Partie gestartet · x | Partie beendet: x | Training beendet: x | als App installiert | ', 'Tutto: jedes Ereignis als Satz, Unbekanntes als nichts');
+  === 'Tisch aufgemacht | an einen Tisch gesetzt | Partie gestartet · x | Partie beendet: x | Spiel gegen Bots beendet: x | als App installiert | ', 'Tutto: jedes Ereignis als Satz, Unbekanntes als nichts');
 check(U.orteText({ orte: ['start', 'tisch', 'lobby'] }) === 'am Tisch, Lobby' && U.orteText({ orte: ['start'] }) === 'nur die Startseite' && U.orteText({ orte: [] }) === '' && U.orteText({}) === '', 'Tutto: Orte in der Reihenfolge des Besuchs');
+check(U.tunText({ was: 'training_ende', mehr: 'Platz 3 von 4 · 2.300 Punkte · gegen 3 Bots · 9 Runden · Stufe Leicht' }) === 'Spiel gegen Bots beendet: Platz 3 von 4 · 2.300 Punkte · gegen 3 Bots · 9 Runden · Stufe Leicht'
+  && JSON.stringify(U.tuttoZahlen([{ tun: [{ was: 'training_ende', mehr: 'Platz 3 von 4 · 2.300 Punkte' }, { was: 'training_ende', mehr: 'gewonnen · 6.050 Punkte · gegen 3 Bots' }] }])) === '{"partien":0,"siege":0,"trainings":2,"trainingSiege":1}', 'Tutto: Spiel gegen mehrere Bots (Tutto t4) – mit Platz und Stufe, gewonnen zählt als Sieg');
 const gezaehlt = U.tuttoZahlen([{ tun: [{ was: 'partie_ende', mehr: 'gewonnen · 6.000 Punkte' }, { was: 'partie_ende', mehr: 'Platz 3 von 4' }, { was: 'training_ende', mehr: 'gewonnen · 6.000 : 0' }, { was: 'training_ende', mehr: 'verloren' }, { was: 'partie_start', mehr: 'gewonnen' }] }, {}]);
-check(JSON.stringify(gezaehlt) === '{"partien":2,"siege":1,"trainings":2,"trainingSiege":1}' && U.tuttoZahlenText(gezaehlt).join(' · ') === '2 Partien am Tisch (1 gewonnen) · 2 Trainings (1 gewonnen)' && U.tuttoZahlenText(U.tuttoZahlen([])).length === 0,
+check(JSON.stringify(gezaehlt) === '{"partien":2,"siege":1,"trainings":2,"trainingSiege":1}' && U.tuttoZahlenText(gezaehlt).join(' · ') === '2 Partien am Tisch (1 gewonnen) · 2 Spiele gegen Bots (1 gewonnen)' && U.tuttoZahlenText(U.tuttoZahlen([])).length === 0,
   'Tutto: gezählt wird, was zu Ende ging – gewonnen nur, wenn es so dasteht');
 const nurZahlen = M.auswerten({ heute: H, tutto_tage: [{ tag: vor(2), offen: 2, training: 0, partien: 1 }] }, H).find((a) => a.id === 'tutto');
 check(nurZahlen.zuletzt === vor(2) && nurZahlen.wann === 'vor 2 Tagen' && !nurZahlen.leute.length && nurZahlen.aktiv === 1 && nurZahlen.leer.startsWith('Mit Namen ist noch niemand da')
-  && nurZahlen.zeilen[0] === 'Alle Geräte zusammen, ohne Namen – in 14 Tagen: an 1 Tag geöffnet (höchstens 2 Geräte am Tag) · 1 Partie am Tisch · 0 Trainings',
+  && nurZahlen.zeilen[0] === 'Alle Geräte zusammen, ohne Namen – in 14 Tagen: an 1 Tag geöffnet (höchstens 2 Geräte am Tag) · 1 Partie am Tisch · 0 Spiele gegen Bots',
   'Tutto ohne ein „Okay“: Die Karte zeigt, dass gespielt wird – ohne einen Namen');
 const leerTutto = M.auswerten({ heute: H }, H).find((a) => a.id === 'tutto');
 check(leerTutto.stufe === 'nie' && leerTutto.wann === 'noch nie' && leerTutto.leer.startsWith('Noch nichts angekommen') && !leerTutto.zeilen.length && !leerTutto.uhrBuecher.length, 'Tutto ohne alles: „noch nie“, mit Erklärung');
@@ -803,8 +805,8 @@ const ttSummaries = await ttKarte.locator('details.uhrzeiten > summary').allText
 check(ttSummaries.join(' | ') === ttErwartet.map((u) => `Spielzeiten von ${u.wer}`).join(' | ') && ttSummaries.length === 3 && !(await ttKarte.locator('details.uhrzeiten').first().evaluate((d) => d.open)), `Tutto: „Spielzeiten von …“ je Person, zugeklappt (${ttSummaries.length})`);
 await ttKarte.locator('details.uhrzeiten > summary').first().click();
 const ttText = await ttKarte.locator('details.uhrzeiten').first().innerText();
-check(ttErwartet[0].ueberblick.every((z) => ttText.includes(z)) && ttText.includes(ttErwartet[0].tage[0].besuche[0].text) && ttText.includes('Lobby, am Tisch, Training'), 'Tutto aufgeklappt: Überblick und je Besuch, wie lange und wo');
-check(ttText.includes('Partie beendet: gewonnen · 6.200 Punkte') && ttText.includes('Training beendet: verloren · 4.300 : 6.150') && await ttKarte.locator('details.uhrzeiten').first().locator('ul.tun li').count() === 4, 'Tutto aufgeklappt: unter dem Besuch, was passiert ist');
+check(ttErwartet[0].ueberblick.every((z) => ttText.includes(z)) && ttText.includes(ttErwartet[0].tage[0].besuche[0].text) && ttText.includes('Lobby, am Tisch, gegen Bots'), 'Tutto aufgeklappt: Überblick und je Besuch, wie lange und wo');
+check(ttText.includes('Partie beendet: gewonnen · 6.200 Punkte') && ttText.includes('Spiel gegen Bots beendet: verloren · 4.300 : 6.150') && await ttKarte.locator('details.uhrzeiten').first().locator('ul.tun li').count() === 4, 'Tutto aufgeklappt: unter dem Besuch, was passiert ist');
 check(await ttKarte.locator('details.uhrzeiten').first().locator('.stunden i').count() === 24 && await ttKarte.locator('details.uhrzeiten').first().getAttribute('data-key') === 'tz:Tobi', 'Tutto: der Streifen 0–24 Uhr und ein eigener Schlüssel fürs Aufgeklappt-Bleiben');
 check(await page.evaluate(() => !window.__boese8) && (await ttKarte.innerText()).includes('<img src=x'), 'Tutto: ein Name aus der App steht als Text da, nicht als HTML');
 check(await ttKarte.locator('a[href="../Tutto/"]').count() === 1 && (await ttKarte.locator('.quelle').textContent()).includes('„Okay“'), 'Tutto: „Öffnen“ führt in die App; die Quelle sagt, wessen Zeiten hier stehen');
