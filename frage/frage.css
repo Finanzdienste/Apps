@@ -1,0 +1,128 @@
+/* Fragebogen: große Schrift, große Flächen zum Antippen, hell und dunkel. */
+:root {
+  --grund: #f3f4f6;
+  --karte: #ffffff;
+  --schrift: #1f2933;
+  --leise: #5b6570;
+  --rand: #cfd5dc;
+  --akzent: #34495e;
+  --akzent-schrift: #ffffff;
+  --warn: #b3261e;
+  --hinweis: #e6eef6;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #14181d;
+    --karte: #1e252d;
+    --schrift: #e8ecf0;
+    --leise: #a4aeb9;
+    --rand: #3a4551;
+    --akzent: #9cc3e6;
+    --akzent-schrift: #10161c;
+    --warn: #ffb4ab;
+    --hinweis: #1b2733;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--grund);
+  color: var(--schrift);
+  font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(2.5rem + env(safe-area-inset-bottom));
+}
+h1 { font-size: 1.5rem; line-height: 1.2; margin: 0.5rem 0 1rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.1rem; line-height: 1.3; margin: 0 0 0.6rem; overflow-wrap: anywhere; }
+p { margin: 0 0 0.8rem; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+
+.leise, .hilfe, .freiwillig { color: var(--leise); }
+.hilfe { font-size: 0.92rem; margin-top: -0.3rem; }
+.freiwillig { font-weight: 400; font-size: 0.9rem; }
+.hinweis { background: var(--hinweis); border-radius: 0.75rem; padding: 0.7rem 0.9rem; font-size: 0.95rem; }
+
+.frage, .kasten {
+  background: var(--karte);
+  border: 1px solid var(--rand);
+  border-radius: 1rem;
+  padding: 1rem;
+  margin: 0 0 1rem;
+}
+.frage.fehlt { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
+.kasten > :last-child { margin-bottom: 0; }
+
+/* Antworten zum Antippen: echte Auswahlfelder, nur sieht man die Fläche statt des Punkts. */
+.wahl { display: grid; gap: 0.5rem; }
+.wahlknopf {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.6rem 0.9rem;
+  border: 2px solid var(--rand);
+  border-radius: 0.8rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wahlknopf input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.wahlknopf span { flex: 1; border-radius: 0.3rem; }
+.wahlknopf.gewaehlt { background: var(--akzent); border-color: var(--akzent); color: var(--akzent-schrift); font-weight: 600; }
+.wahlknopf input:focus-visible + span { outline: 3px solid var(--akzent); outline-offset: 0.45rem; }
+.wahlknopf.gewaehlt input:focus-visible + span { outline-color: var(--akzent-schrift); }
+
+.zahl { display: flex; align-items: center; gap: 0.6rem; }
+.zahl input {
+  width: 6.5rem;
+  font: inherit;
+  font-size: 1.3rem;
+  text-align: center;
+  padding: 0.55rem 0.7rem;
+  border: 2px solid var(--rand);
+  border-radius: 0.8rem;
+  background: var(--karte);
+  color: inherit;
+}
+textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  padding: 0.6rem 0.7rem;
+  border: 2px solid var(--rand);
+  border-radius: 0.8rem;
+  background: var(--karte);
+  color: inherit;
+  resize: vertical;
+}
+.zahl input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid var(--akzent); outline-offset: 2px; }
+
+button { font: inherit; cursor: pointer; }
+.haupt {
+  display: block;
+  width: 100%;
+  min-height: 3.4rem;
+  border: 0;
+  border-radius: 0.9rem;
+  background: var(--akzent);
+  color: var(--akzent-schrift);
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.neben {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.6rem;
+  border: 2px solid var(--rand);
+  border-radius: 0.9rem;
+  background: transparent;
+  color: inherit;
+}
+.meldung { color: var(--warn); font-weight: 600; }
+.meldung:empty { display: none; }

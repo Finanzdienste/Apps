@@ -26,7 +26,7 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ['js/**/*.js', 'tests/**/*.mjs', 'tools/**/*.mjs', 'sw.js'],
+    files: ['js/**/*.js', 'frage/**/*.js', 'tests/**/*.mjs', 'tools/**/*.mjs', 'sw.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',

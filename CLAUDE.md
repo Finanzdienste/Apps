@@ -70,6 +70,13 @@ offline funktionieren.“ Das gilt für jede Änderung und jede neue Funktion:
   Bis a5 lag sie im Repo Workout unter `apps/`; seit a6 hier, weil Android
   unter `/Workout/` nicht als eigene App installiert (README „Als App aufs
   Handy“). `/Workout/apps/` leitet nur noch weiter.
+- **Fragebogen** (`frage/`, seit 30.12.2026): ein Link
+  `https://finanzdienste.github.io/Apps/frage/#CODE`, unter dem jemand ohne
+  Konto ein paar Fragen antippt. Will Tobi von jemandem Antworten haben, die du
+  lesen kannst: Bogen mit `fragebogen_anlegen` anlegen, ihm den Link geben,
+  später `fragebogen_antwort` lesen (README „Fragebogen“). Die Seite ist
+  allgemein und gehört nicht zur Übersicht (eigene Fassung f1, f2, …, eigener
+  Worker `frage/sw.js`).
 - **`README.md` ist das Gedächtnis**: jede Entscheidung mit Tobis Zitat, was
   vorher war, was jetzt gilt, warum, und wo es geprüft wird.
 
@@ -90,6 +97,12 @@ offline funktionieren.“ Das gilt für jede Änderung und jede neue Funktion:
   Migration eingespielt. Alle Lesefunktionen prüfen das Passwort über
   `admin_liste()` (nur eine Prüfsumme, README „Passwort vergessen“). **Das
   Passwort nie ins Repo, in Notizen oder in Commits.**
+- Nach jeder Änderung an einer Datei aus `HUELLE` (`frage/sw.js`): `VERSION`
+  dort und `FASSUNG` in `frage/frage.js` zusammen hochzählen.
+  `tests/test-frage.mjs` prüft beides. SQL: `tools/fragebogen.sql`.
+- **Kein Fragebogen, kein Link-Code und keine Antwort ins Repo, in Commits
+  oder ins README** – das Repo ist öffentlich, sie stehen nur in der Datenbank.
+  Jeder Bogen sagt im `hinweis`, wer die Antworten sieht.
 - Werte und Einträge Dritter (Uwe, Amy) nur, wo sie zugestimmt haben, und nur
   zeigen, nicht bewerten. Alles als Text, nie als HTML (`esc()`).
 - Ausgeliefert wird von `main`. Push auf `main`, dann live prüfen: `sw.js`

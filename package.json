@@ -4,8 +4,8 @@
   "type": "module",
   "description": "Nur für die Tests. Die Seite selbst hat keine Abhängigkeiten und keinen Bauschritt.",
   "scripts": {
-    "lint": "eslint js sw.js tests tools",
-    "test": "node tests/test-apps.mjs",
+    "lint": "eslint js frage sw.js tests tools",
+    "test": "node tests/test-apps.mjs && node tests/test-frage.mjs",
     "serve": "node tests/server.mjs 8099"
   },
   "devDependencies": {

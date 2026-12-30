@@ -15,6 +15,101 @@ Keine Abhängigkeiten zur Laufzeit, kein Bauschritt. Die Daten kommen aus Tobis
 Supabase-Projekt, über Funktionen, die ein Passwort wollen. Der letzte Stand
 liegt auf dem Gerät, ohne Netz steht er sofort da.
 
+Im selben Repo, aber für sich: der **Fragebogen** unter `frage/` – ein Link,
+unter dem jemand ohne Konto ein paar Fragen antippt (nächster Abschnitt).
+
+## Fragebogen (frage/, f1, 30.12.2026)
+
+> Tobi, 30.12.2026: *„Lass ihr mal nen link schicken bei dem sie fragen
+> beantworten kann die du einsehen kannst“*
+
+**Vorher:** Brauchte Claude für eine Rechnung Angaben von jemand anderem,
+musste Tobi fragen und die Antworten in den Chat tippen. Eine Seite bei Claude
+selbst hilft nicht: Sie speichert Antworten nur von Leuten, die bei Claude
+angemeldet und eingeladen sind.
+
+**Jetzt:** `https://finanzdienste.github.io/Apps/frage/#CODE` – große Flächen
+zum Antippen, ein Zahlenfeld, ein freies Feld, „Abschicken“. Kein Konto, keine
+App. Tobi schickt den Link selbst weiter; Claude liest die Antworten über den
+Supabase-Connector.
+
+- **Nichts davon steht in diesem Repo.** Die Seite ist allgemein. Welche Fragen
+  sie zeigt, steht in der Tabelle `fragebogen`, die Antworten in
+  `fragebogen_antwort` (`tools/fragebogen.sql`).
+- **Der Code** hat zwölf Zeichen (das Alphabet der Saga-Codes, ohne I, O, 0
+  und 1). In der Datenbank steht nur seine SHA-256, und weil er hinter dem `#`
+  steht, geht er auch nicht an GitHub. `fragebogen_anlegen` gibt ihn einmal
+  zurück – verloren heißt: neuen Bogen anlegen.
+- **Von außen** gehen nur zwei Funktionen: `fragebogen_laden(code)` (Titel und
+  Fragen) und `fragebogen_antworten(code, nr, antworten)`. Antworten liest von
+  außen niemand, auch nicht mit dem Code. Angenommen wird nur, was zu den
+  Fragen des Bogens gehört (Text oder Zahl, zusammen höchstens 8000 Zeichen),
+  und je Bogen nur `hoechstens` Sendungen (5, wenn nichts anderes angelegt
+  ist). Was älter als 90 Tage ist, räumt die nächste Antwort weg.
+- **Wer die Antworten sieht, steht im Bogen** (`hinweis`, direkt unter der
+  Einleitung) – wie bei Uwe und Amy gilt: nur mit Wissen der Person. Ein Bogen
+  ohne diesen Satz wird nicht verschickt.
+- **Ohne Netz:** Der Bogen und was schon angetippt ist, liegen auf dem Gerät;
+  die Seite geht über ihren eigenen Worker (`frage/sw.js`, Vorrat
+  `fragebogen-<VERSION>`) wieder auf. Abgeschickt ohne Netz heißt sichtbar
+  „Wartet auf Netz“, mit „Nicht senden“; hinaus geht es von selbst bei
+  `online`, beim Zurückkommen in die Seite und beim nächsten Öffnen. Jede
+  Sendung hat eine gewürfelte Nummer, dieselbe Nummer zählt nur einmal – auch
+  wenn die Bestätigung des Servers unterwegs verloren ging.
+- **„Antworten ändern“** nach dem Danke schickt eine neue Sendung; es gilt die
+  neueste.
+
+**Warum hier und nicht in einem eigenen Repo:** Tobi hat am 30.12.2026 „Im Repo
+Apps“ gewählt – dafür musste er nichts anlegen. Die Übersicht merkt davon
+nichts: `frage/` steht nicht in `SHELL`, hat seine eigene Fassung (`f1`, `f2`,
+…) und seinen eigenen Worker. Der gilt nur für `/Apps/frage/`; für alles andere
+unter `/Apps/` bleibt `sw.js` zuständig (der Worker mit dem längeren
+Geltungsbereich gewinnt). Beide räumen nur ihre eigenen Vorräte weg.
+
+**So geht es (Claude, über den Connector):**
+
+```sql
+-- Anlegen: gibt den Code zurück. Der Link ist …/Apps/frage/#CODE
+select fragebogen_anlegen('Titel', '{
+  "von": "Tobi",
+  "einleitung": "Worum es geht.",
+  "hinweis": "Deine Antworten sieht nur …",
+  "danke": "Danke!",
+  "fragen": [
+    {"id": "a", "art": "wahl", "frage": "…?", "hilfe": "kleiner Satz darunter",
+     "wahl": [{"w": "ja", "text": "Ja"}, {"w": "nein", "text": "Nein"}]},
+    {"id": "b", "art": "zahl", "frage": "…?", "min": 1, "max": 99, "einheit": "Jahre",
+     "wenn": {"a": ["ja"]}},
+    {"id": "c", "art": "text", "frage": "…?", "freiwillig": true}
+  ]
+}'::jsonb);
+
+-- Lesen
+select f.titel, a.eingegangen, a.antworten
+  from fragebogen_antwort a join fragebogen f on f.id = a.fragebogen
+ order by a.eingegangen desc;
+
+-- Schließen, oder löschen samt Antworten
+update fragebogen set aktiv = false where titel = '…';
+delete from fragebogen where titel = '…';
+```
+
+`wenn` zeigt eine Frage nur, wenn eine andere so beantwortet ist; abgeschickt
+wird nur, was zu sehen und beantwortet ist. `von` ist der Name, an den sich
+jemand wenden soll, wenn der Bogen geschlossen oder voll ist.
+
+**Geprüft:** `tests/test-frage.mjs` – Dateien, Worker und SQL ohne Browser,
+dann im Browser mit gespieltem Supabase: kein Code im Link, Fragen als Text
+(nie HTML), `wenn`-Fragen, offene Fragen, Entwurf nach neu Laden, Danke,
+„Antworten ändern“, ohne Netz abgeschickt (auch mit verlorener Bestätigung:
+fünf Versuche, eine Nummer, einmal angekommen), „Nicht senden“, Server kaputt,
+abgelehnt, voll, geschlossen, zum ersten Öffnen ohne Netz, wieder geöffnet bei
+ausgeschaltetem Server. In der Datenbank am 30.12.2026 als Rolle `anon`
+nachgestellt: Laden und Abschicken gehen, dieselbe Nummer zählt einmal, die
+vierte Sendung auf einen Bogen mit `hoechstens = 3` ist „voll“, eine fremde
+Frage und ein verschachtelter Wert werden abgelehnt, die Tabellen und
+`fragebogen_anlegen` sind gesperrt.
+
 ## Was Marielle in der Sachen-App macht (a16, 25.12.2026)
 
 > Tobi, 25.12.2026 (mit einem Bild von „Uhrzeiten von Marielle“): *„Kann man
@@ -434,16 +529,21 @@ In Boxenstopp geprüft in `tests/test-aktiv.mjs`:
 | `js/uhrzeiten.js` | Uhrzeiten in Frag mal (a10) und Spielzeiten in Saga (a11): Besuche je Tag, Stunden-Streifen, Tageszeiten |
 | `js/bodycheck-woerter.js` | Namen zu den Kennungen von Body Check, erzeugt von `node tools/bodycheck-woerter.mjs <Klon von Bauchbuch>` |
 | `sw.js` | offline: Hülle im Vorrat `meineapps-<VERSION>`, Symbole der anderen Apps in `meineapps-bilder` |
+| `frage/index.html`, `frage/frage.css`, `frage/frage.js` | der Fragebogen: Fragen zum Code aus dem Link holen (`fragebogen_laden`), Entwurf auf dem Gerät, abschicken (`fragebogen_antworten`) |
+| `frage/sw.js` | der Fragebogen offline: Hülle im Vorrat `fragebogen-<VERSION>`, gilt nur für `/Apps/frage/` |
 | `tools/apps-uebersicht.sql` | die Funktionen in Supabase (`apps_uebersicht`, `apps_tag` mit Triggern, `mahlzeit_lesen`, `boxenstopp_aktiv_melden`, `saga_nutzung` mit Trigger) |
+| `tools/fragebogen.sql` | Tabellen und Funktionen des Fragebogens (`fragebogen_laden`, `fragebogen_antworten`, `fragebogen_anlegen`) |
 | `tools/apps-icons.mjs` | die PNG-Symbole aus `icon.svg` |
 | `tests/test-apps.mjs` | der Test (Supabase gespielt, Server wirklich aus) |
+| `tests/test-frage.mjs` | der Test des Fragebogens (ebenso) |
 
 **Eine neue Fassung:** `VERSION` in `sw.js` und `FASSUNG` in `js/app.js`
 zusammen hochzählen. **Eine neue App oder Quelle** kommt in `APPS` in
-`js/modell.js` und in die SQL-Funktion.
+`js/modell.js` und in die SQL-Funktion. Der Fragebogen zählt für sich:
+`VERSION` in `frage/sw.js` und `FASSUNG` in `frage/frage.js` (f1, f2, …).
 
 **Testen:**
-- `npm ci`, dann `node tests/test-apps.mjs` und `npm run lint`.
+- `npm ci`, dann `npm test` (`tests/test-apps.mjs`, danach `tests/test-frage.mjs`) und `npm run lint`.
 - Playwright 1.56.1 braucht sein Chromium (`npx playwright install chromium`).
 
 Die Tabellen und Funktionen der anderen Apps (`mahlzeit_essen` in Workout
